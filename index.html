@@ -1,0 +1,1382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>if("serviceWorker"in navigator&&location.protocol==="https:")addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1A1410">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Word Bomb">
+<meta name="description" content="Word Bomb: pass the ticking bomb. Name a fruit, a country, a job… before it explodes in your hands. English and Arabic. Play online with friends or the computer, free, no sign-up.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 120 120%27%3E%3Ccircle cx=%2754%27 cy=%2770%27 r=%2740%27 fill=%27%232A2F45%27/%3E%3Cpath d=%27M80 24c6-8 10-10 12-10%27 stroke=%27%23C9A27A%27 stroke-width=%276%27 fill=%27none%27/%3E%3Ccircle cx=%2792%27 cy=%2714%27 r=%279%27 fill=%27%23FFB020%27/%3E%3C/svg%3E">
+<title>Word Bomb · Game Night</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800&family=Manrope:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800&family=Manrope:wght@500;600;700;800&display=swap"></noscript>
+<script>/* connection tools load in the background, so the page shows at once; room actions wait for NET */window.NET=Promise.all(['vendor/peerjs-1.5.4.min.js','vendor/mqtt-5.10.1.min.js'].map(function(s){return new Promise(function(r){var e=document.createElement('script');e.src=s;e.async=false;e.onload=e.onerror=function(){r()};document.head.appendChild(e)})})).then(function(){window.NET_DONE=1});</script>
+<script>/* Game Night mode: only on night links */if(/[?&]night=/.test(location.search))document.write('<script src="/night.js"><\/script>')</script>
+<style>
+/* Layout: the category big at the top, a ticking bomb in the middle, the answers so far underneath; your answer box lights up when the bomb is yours. */
+:root {
+  --bg: #1A1410;
+  --bg-2: #0F0B08;
+  --bg-glow: #4A2A12;
+  --panel: #2A1F17;
+  --shade: rgba(0, 0, 0, .24);
+  --ink: #F2F5FC;
+  --muted: #A3B1D1;
+  --line: rgba(242, 245, 252, .14);
+  --accent: #FFB020;
+  --accent-soft: rgba(255, 176, 32, .22);
+  --on-accent: #2B1600;
+  --mint: #5EE0B5;
+  --pink: #FF5E7E;
+  --danger: #FF8A9A;
+  --shadow: rgba(0, 0, 0, .5);
+  --backdrop: rgba(12, 8, 4, .8);
+  --f-display: 'Rubik', 'Trebuchet MS', system-ui, sans-serif;
+  --f-body: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse at 50% 30%, var(--bg-glow), var(--bg) 60%, var(--bg-2));
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 15px;
+  line-height: 1.4;
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; line-height: 1.1; font-weight: 800; text-wrap: balance; }
+
+.screen { min-height: 100%; display: grid; place-items: center; padding-block: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-bottom, 0px)); }
+.panel { width: min(100%, 460px); display: flex; flex-direction: column; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px 20px; box-shadow: 0 20px 50px var(--shadow); }
+.logo { font-size: 34px; display: flex; align-items: center; gap: 12px; }
+.logo svg { width: 42px; height: 42px; flex: none; }
+.tagline { margin: 6px 0 0; color: var(--muted); }
+.block { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.block h3 { font-size: 17px; font-weight: 700; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row > * { min-width: 0; }
+.grow { flex: 1; }
+.input { font: inherit; font-size: 16px; min-height: 46px; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); width: 100%; }
+.code-input { text-transform: uppercase; letter-spacing: .3em; font-weight: 800; }
+.msg { min-height: 20px; font-weight: 700; font-size: 13.5px; color: var(--muted); }
+.msg.err { color: var(--danger); }
+.note { font-size: 13px; color: var(--muted); margin: 0; }
+.eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.room-code { font-family: var(--f-display); font-weight: 800; font-size: 48px; letter-spacing: .16em; color: var(--accent); line-height: 1; }
+.share { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.share code { background: var(--bg-2); border: 1px solid var(--line); padding: 6px 9px; border-radius: 8px; word-break: break-all; flex: 1; min-width: 0; font-family: var(--f-body); }
+.plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plist li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); }
+.plist .nm { font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); flex: none; }
+.dot.off { background: var(--danger); }
+.dot.cpu { background: var(--muted); }
+.x { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 6px 12px; min-height: 36px; font-size: 13px; font-weight: 700; }
+.set-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.set-row label { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.set-row select { min-height: 42px; padding: 6px 10px; }
+.btn { border-radius: 12px; padding: 12px 14px; font-weight: 800; font-size: 15px; border: 1px solid var(--line); background: var(--shade); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:not(:disabled):hover { filter: brightness(.93); }
+.ghost { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; min-height: 38px; font-size: 13px; font-weight: 700; color: var(--ink); }
+@media (hover: hover) { .ghost:hover { border-color: var(--accent); } }
+
+/* Game */
+#app { height: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; padding-block: max(8px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-bottom, 0px)); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand h1 { font-size: 21px; }
+.brand p { margin: 1px 0 0; font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+.net { color: var(--mint); }
+.net.warn { color: var(--accent); }
+.top-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#btnMenu { display: none; }
+.menu-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.menu-list .btn { text-align: left; }
+
+.people { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.people::-webkit-scrollbar { display: none; }
+.who { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 10px; min-width: 70px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); }
+.who .n { font-weight: 800; font-size: 12.5px; max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .s { font-family: var(--f-display); font-weight: 800; font-size: 17px; color: var(--accent); line-height: 1; }
+.who .t { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.who.done { border-color: var(--mint); }
+.who.done .t { color: var(--mint); }
+.who.me { box-shadow: inset 0 0 0 1px var(--accent); }
+
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 8px 4px; overflow-y: auto; }
+.qno { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.question { font-family: var(--f-display); font-weight: 800; font-size: 27px; line-height: 1.2; max-width: 22ch; text-wrap: balance; }
+.clock { --p: 1; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) calc(var(--p) * 360deg), rgba(255,255,255,.08) 0); position: relative; font-family: var(--f-display); font-weight: 800; font-size: 22px; }
+.clock::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--bg); }
+.clock span { position: relative; }
+.clock.low { background: conic-gradient(var(--pink) calc(var(--p) * 360deg), rgba(255,255,255,.08) 0); }
+.answer-big { font-family: var(--f-display); font-weight: 800; font-size: 46px; color: var(--mint); line-height: 1; animation: pop .45s ease both; }
+.answer-note { font-size: 13px; color: var(--muted); font-weight: 600; max-width: 40ch; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* the number line on the reveal */
+.line { position: relative; width: 100%; max-width: 520px; height: 64px; margin: 6px 0 0; }
+.line .bar { position: absolute; left: 0; right: 0; top: 34px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); }
+.line .mark { position: absolute; top: 24px; width: 3px; height: 24px; margin-left: -1.5px; background: var(--mint); border-radius: 2px; }
+.line .mark b { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--mint); white-space: nowrap; }
+.line .pin { position: absolute; top: 4px; transform: translateX(-50%); font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; animation: drop .5s ease both; }
+.line .pin.win { border-color: var(--accent); color: var(--accent); }
+.line .pin::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--stem, 9px); background: var(--muted); margin-left: -1px; }
+@keyframes drop { from { transform: translate(-50%, -12px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+
+.results { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 5px; }
+.results li { display: grid; grid-template-columns: 26px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); text-align: left; animation: pop .35s ease both; }
+.results li.me-row { border-color: var(--accent); }
+.results .rk { font-family: var(--f-display); font-weight: 800; color: var(--accent); }
+.results .nm { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results .nm small { display: block; color: var(--muted); font-weight: 600; font-size: 11.5px; }
+.results .g { font-variant-numeric: tabular-nums; font-weight: 800; }
+.results .pt { font-weight: 800; color: var(--mint); min-width: 30px; text-align: right; }
+.results .pt.zero { color: var(--muted); }
+
+.act { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.act.mine { border-color: var(--accent); }
+.status { font-size: 15px; font-weight: 800; }
+.act.mine .status { color: var(--accent); }
+.sub { font-size: 13px; color: var(--muted); font-weight: 600; }
+.guess-form { display: flex; gap: 8px; }
+.guess-form .input { flex: 1; font-family: var(--f-display); font-size: 24px; font-weight: 800; text-align: center; letter-spacing: .02em; }
+.guess-form .btn { min-width: 110px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions .btn { flex: 1; }
+
+.log { font-size: 12.5px; color: var(--muted); }
+.log summary { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
+.log ol { margin: 6px 0 0; padding: 8px 12px 8px 30px; max-height: 140px; overflow-y: auto; background: var(--shade); border-radius: 10px; border: 1px solid var(--line); }
+
+.modal { position: fixed; inset: 0; z-index: 20; background: var(--backdrop); display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet { width: min(100%, 520px); max-height: 100%; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px 20px; box-shadow: 0 20px 50px var(--shadow); }
+.sheet h2 { font-size: 25px; margin-bottom: 4px; }
+.sheet h2 span { color: var(--accent); }
+.sheet .lede { color: var(--muted); margin: 0 0 14px; }
+.sheet ul.rules { margin: 0 0 16px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.sheet ul.rules b { color: var(--accent); }
+.order { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.order li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); }
+.order li.me-row { border-color: var(--accent); }
+.order .pl { font-family: var(--f-display); font-weight: 800; color: var(--accent); font-size: 18px; }
+.order .nm { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order .pts { font-variant-numeric: tabular-nums; font-weight: 800; text-align: right; min-width: 52px; }
+.order .pts small { display: block; color: var(--muted); font-weight: 600; font-size: 11px; }
+.sheet-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  #btnRules, #btnScores, #btnLeave { display: none; }
+  #btnMenu { display: inline-block; }
+  .room-code { font-size: 40px; }
+  .question { font-size: 23px; }
+  .answer-big { font-size: 40px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .brand p, .log { display: none; }
+  .question { font-size: 20px; }
+  .clock { width: 48px; height: 48px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+/* Word Bomb */
+.who .s { font-size: 13px; letter-spacing: 1px; color: var(--pink); }
+.who.holder { border-color: var(--accent); background: var(--accent-soft); }
+.who.holder .t { color: var(--accent); }
+.who.dead { opacity: .45; }
+.cat { font-family: var(--f-display); font-weight: 800; font-size: 30px; line-height: 1.15; max-width: 20ch; }
+.cat-lbl { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.bomb { width: 120px; height: 120px; position: relative; animation: shake var(--spd, 1s) linear infinite; }
+.bomb svg { width: 100%; height: 100%; }
+.bomb .spark { animation: spark .25s linear infinite alternate; transform-origin: 92px 14px; }
+@keyframes shake { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) scale(1.03); } }
+@keyframes spark { from { transform: scale(.7); opacity: .7; } to { transform: scale(1.2); opacity: 1; } }
+.holder-name { font-size: 18px; font-weight: 800; }
+.holder-name b { color: var(--accent); }
+.typing { min-height: 28px; font-family: var(--f-display); font-size: 22px; font-weight: 800; color: var(--muted); }
+.typing::after { content: '|'; animation: blink 1s steps(1) infinite; margin-left: 2px; }
+@keyframes blink { 50% { opacity: 0; } }
+.chips-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 560px; }
+.chip { padding: 4px 10px; border-radius: 999px; background: var(--shade); border: 1px solid var(--line); font-weight: 700; font-size: 13px; }
+.chip.new { border-color: var(--mint); color: var(--mint); animation: pop .3s ease both; }
+.boom-big { font-size: 84px; line-height: 1; animation: pop .4s ease both; }
+.boom-text { font-family: var(--f-display); font-weight: 800; font-size: 26px; }
+.boom-text b { color: var(--pink); }
+.word-form { display: flex; gap: 8px; }
+.word-form .input { flex: 1; font-weight: 800; font-size: 20px; min-width: 0; }
+.word-form .btn { min-width: 96px; }
+.act.hot { border-color: var(--pink); box-shadow: 0 0 0 2px rgba(255, 94, 126, .25); }
+.rej { color: var(--danger); font-weight: 800; font-size: 13.5px; min-height: 18px; }
+#btnSound { min-width: 44px; }
+@media (max-width: 560px) { .cat { font-size: 25px; } .bomb { width: 96px; height: 96px; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="bombi" viewBox="0 0 120 120"><circle cx="54" cy="70" r="40" fill="#2A2F45"/><circle cx="40" cy="56" r="10" fill="#4A5274"/><rect x="62" y="22" width="22" height="16" rx="4" transform="rotate(35 73 30)" fill="#4A5274"/><path d="M80 24c6-8 10-10 12-10" stroke="#C9A27A" stroke-width="4" fill="none" stroke-linecap="round"/><g class="spark"><circle cx="92" cy="14" r="7" fill="#FFB020"/><circle cx="92" cy="14" r="3.5" fill="#FFF3C4"/></g></symbol></svg>
+
+<section class="screen" id="home" hidden>
+  <div class="panel">
+    <div>
+      <h1 class="logo"><svg aria-hidden="true" viewBox="0 0 120 120"><use href="#bombi"/></svg>Word Bomb</h1>
+      <p class="tagline">The bomb goes round the room. Name something in the category, then it's the next person's turn. Nobody knows when it blows up!</p>
+    </div>
+    <label class="eyebrow" for="hName">Your name</label>
+    <input class="input" id="hName" maxlength="14" autocomplete="nickname" placeholder="Type your name">
+    <div class="block">
+      <h3>Play with friends</h3>
+      <div id="onlineBox" class="row" style="flex-direction: column; align-items: stretch;">
+        <button class="btn primary" id="hCreate" type="button">Create a room</button>
+        <form class="row" id="joinForm">
+          <input class="input code-input grow" id="hCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:auto">
+          <button class="btn" id="hJoin" type="submit">Join room</button>
+        </form>
+        <button class="btn" id="hReopen" type="button" hidden>Reopen your room</button>
+      </div>
+      <p class="note" id="onlineNote" hidden>Online rooms work on the website, not inside this preview: <a href="https://libyan11.github.io/word-bomb/" target="_blank" rel="noopener">libyan11.github.io/word-bomb</a></p>
+    </div>
+    <div class="block">
+      <h3>Play against the computer</h3>
+      <div class="row">
+        <select class="input grow" id="hLangHome" style="width:auto" aria-label="Language">
+          <option value="en">English</option>
+          <option value="ar">العربية</option>
+        </select>
+        <select class="input grow" id="hBots" style="width:auto" aria-label="Number of computer players">
+          <option value="1">1 computer player</option>
+          <option value="2" selected>2 computer players</option>
+          <option value="3">3 computer players</option>
+          <option value="4">4 computer players</option>
+        </select>
+        <button class="btn" id="hSolo" type="button">Play</button>
+      </div>
+      <button class="btn" id="hContinue" type="button" hidden>Continue your game</button>
+    </div>
+    <p class="msg" id="homeMsg" aria-live="polite"></p>
+    <div class="row"><button class="ghost" id="hRules" type="button">Rules</button></div>
+  </div>
+</section>
+
+<section class="screen" id="lobby" hidden>
+  <div class="panel">
+    <div>
+      <p class="eyebrow">Room code</p>
+      <div class="room-code" id="lCode">····</div>
+      <p class="note" id="lNet">Opening room…</p>
+    </div>
+    <div class="share">
+      <code id="lLink"></code>
+      <button class="ghost" id="lCopy" type="button">Copy link</button>
+    </div>
+    <p class="note" id="lCopyMsg" aria-live="polite"></p>
+    <div class="block">
+      <h3 id="lCount">Players</h3>
+      <ul class="plist" id="lPlayers"></ul>
+      <div class="set-row" id="lSet">
+        <label>Language <select class="input" id="lLangSel"><option value="en">English</option><option value="ar">العربية</option></select></label>
+        <label>Lives <select class="input" id="lLivesSel"><option value="1">1 life</option><option value="2">2 lives</option><option value="3">3 lives</option></select></label>
+        <label>Fuse <select class="input" id="lFuseSel"><option value="short">Short (8–18 s)</option><option value="normal">Normal (14–30 s)</option><option value="long">Long (22–45 s)</option></select></label>
+        <label>Answers <select class="input" id="lCheckSel"><option value="list">Must be on our list</option><option value="free">Anything goes</option></select></label>
+      </div>
+      <div class="row" id="lHost" style="flex-direction: column; align-items: stretch;">
+        <button class="btn" id="lAddBot" type="button">Add computer player</button>
+        <button class="btn primary" id="lStart" type="button">Start game</button>
+      </div>
+      <p class="note" id="lNote"></p>
+    </div>
+    <div class="row"><button class="ghost" id="lRules" type="button">Rules</button><button class="ghost" id="lLeave" type="button">Leave room</button></div>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <h1>Word Bomb</h1>
+      <p><span id="roundNo">Round 1</span> <span class="net" id="net"></span></p>
+    </div>
+    <div class="top-actions">
+      <button class="ghost" id="btnSound" type="button" aria-label="Sound on or off">🔊</button>
+      <button class="ghost" id="btnRules" type="button">Rules</button>
+      <button class="ghost" id="btnScores" type="button">Scores</button>
+      <button class="ghost" id="btnLeave" type="button">Leave</button>
+      <button class="ghost" id="btnMenu" type="button" aria-label="Menu: rules, scores, leave">Menu</button>
+    </div>
+  </header>
+
+  <section class="people" id="people" aria-label="Players and lives"></section>
+
+  <section class="stage" id="stage" aria-live="polite"></section>
+
+  <section class="act" id="act">
+    <div class="status" id="status"></div>
+    <div class="sub" id="sub"></div>
+    <div class="rej" id="rej" aria-live="assertive"></div>
+    <form class="word-form" id="wordForm" hidden>
+      <input class="input" id="wordIn" maxlength="32" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type an answer" enterkeyhint="send" aria-label="Your answer">
+      <button class="btn primary" id="wordSend" type="submit">Pass it</button>
+    </form>
+    <div id="actMore"></div>
+  </section>
+
+  <details class="log" id="log">
+    <summary id="logLast">Game log</summary>
+    <ol id="logList" reversed></ol>
+  </details>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= constants & helpers ================= */
+const BOT_NAMES = ['Nour', 'Sami', 'Layla', 'Karim', 'Huda', 'Omar', 'Rana', 'Yusuf', 'Mona'];
+const MAX_PLAYERS = 10, MIN_PLAYERS = 2, BOOM_MS = 4200;
+/* Categories. Each list is what "Our list" mode accepts and what the computer players say. Plurals, "the" and Arabic spelling variants are matched automatically. */
+const CATS_EN = [
+  ['Fruits', 'apple,banana,orange,mango,grape,pear,peach,plum,cherry,strawberry,blueberry,raspberry,blackberry,watermelon,melon,cantaloupe,honeydew,pineapple,kiwi,lemon,lime,grapefruit,apricot,fig,date,pomegranate,papaya,guava,coconut,avocado,lychee,passion fruit,dragon fruit,tangerine,clementine,mandarin,nectarine,cranberry,gooseberry,persimmon,quince,starfruit,jackfruit,durian,mulberry,olive,tomato,kumquat,plantain,currant,elderberry,prickly pear,loquat,yuzu,boysenberry,cactus fruit,sultana,raisin,blood orange,crab apple,date palm fruit,soursop,custard apple,longan,rambutan,mangosteen,tamarind,jujube'],
+  ['Vegetables', 'carrot,potato,onion,garlic,tomato,cucumber,lettuce,cabbage,broccoli,cauliflower,spinach,pepper,bell pepper,chilli,chili,aubergine,eggplant,courgette,zucchini,pumpkin,squash,pea,bean,green bean,corn,sweetcorn,celery,radish,beetroot,beet,turnip,parsnip,leek,asparagus,artichoke,kale,okra,mushroom,sweet potato,yam,cassava,ginger,shallot,spring onion,brussels sprout,chard,rocket,arugula,watercress,fennel,bok choy,lentil,chickpea,molokhia,cress,butternut squash,broad bean,fava bean,kidney bean,runner bean,mangetout,snow pea,endive,chicory,horseradish,jalapeno,gherkin,pickle,taro,swede,kohlrabi,parsley,coriander,cilantro,mint,dill,basil'],
+  ['Animals', 'lion,tiger,leopard,cheetah,jaguar,panther,wolf,fox,bear,polar bear,elephant,giraffe,zebra,monkey,gorilla,chimpanzee,orangutan,baboon,kangaroo,koala,camel,horse,donkey,mule,cow,bull,ox,sheep,lamb,goat,deer,gazelle,antelope,rabbit,hare,cat,dog,mouse,rat,squirrel,hedgehog,bat,hyena,crocodile,alligator,turtle,tortoise,snake,cobra,python,lizard,frog,toad,whale,dolphin,shark,fish,octopus,squid,seal,walrus,penguin,eagle,falcon,hawk,owl,pigeon,dove,crow,parrot,chicken,hen,rooster,duck,goose,ostrich,peacock,sparrow,bee,ant,butterfly,fly,mosquito,spider,scorpion,worm,snail,buffalo,rhino,rhinoceros,hippo,hippopotamus,panda,llama,alpaca,jerboa,beaver,badger,lynx,jackal,mongoose,chameleon,crab,lobster,shrimp,prawn,jellyfish,starfish,seahorse,beetle,grasshopper,cockroach,swan,flamingo,stork,canary,moose,elk,raccoon,bison,otter,mole,weasel,ferret,skunk,porcupine,armadillo,sloth,anteater,hamster,guinea pig,gerbil,chinchilla,yak,reindeer,caribou,emu,kiwi,toucan,pelican,vulture,woodpecker,hummingbird,turkey,lemur,meerkat,warthog,boar,pig,puma,cougar,bobcat,iguana,gecko,salamander,newt,eel,stingray,octopus,orca,narwhal,manatee,platypus,wombat,tapir,okapi,koi,goldfish,salmon,tuna,cod,trout,sardine,ladybird,ladybug,dragonfly,moth,wasp,hornet,termite,flea,tick,centipede,slug,clam,oyster,mussel'],
+  ['Countries', 'afghanistan,albania,algeria,andorra,angola,argentina,armenia,australia,austria,azerbaijan,bahamas,bahrain,bangladesh,barbados,belarus,belgium,belize,benin,bhutan,bolivia,bosnia,botswana,brazil,brunei,bulgaria,burkina faso,burundi,cambodia,cameroon,canada,cape verde,chad,chile,china,colombia,comoros,congo,costa rica,croatia,cuba,cyprus,czechia,czech republic,denmark,djibouti,dominica,dominican republic,ecuador,egypt,el salvador,eritrea,estonia,eswatini,ethiopia,fiji,finland,france,gabon,gambia,georgia,germany,ghana,greece,grenada,guatemala,guinea,guyana,haiti,honduras,hungary,iceland,india,indonesia,iran,iraq,ireland,italy,ivory coast,jamaica,japan,jordan,kazakhstan,kenya,kiribati,kosovo,kuwait,kyrgyzstan,laos,latvia,lebanon,lesotho,liberia,libya,liechtenstein,lithuania,luxembourg,madagascar,malawi,malaysia,maldives,mali,malta,mauritania,mauritius,mexico,micronesia,moldova,monaco,mongolia,montenegro,morocco,mozambique,myanmar,namibia,nauru,nepal,netherlands,holland,new zealand,nicaragua,niger,nigeria,north korea,north macedonia,norway,oman,pakistan,palau,palestine,panama,papua new guinea,paraguay,peru,philippines,poland,portugal,qatar,romania,russia,rwanda,samoa,san marino,saudi arabia,senegal,serbia,seychelles,sierra leone,singapore,slovakia,slovenia,solomon islands,somalia,south africa,south korea,korea,south sudan,spain,sri lanka,sudan,suriname,sweden,switzerland,syria,taiwan,tajikistan,tanzania,thailand,togo,tonga,trinidad and tobago,tunisia,turkey,turkmenistan,tuvalu,uganda,ukraine,united arab emirates,uae,united kingdom,uk,england,scotland,wales,united states,usa,america,uruguay,uzbekistan,vanuatu,vatican,venezuela,vietnam,yemen,zambia,zimbabwe'],
+  ['Capital cities', 'tripoli,cairo,tunis,algiers,rabat,khartoum,nouakchott,riyadh,doha,abu dhabi,dubai,muscat,manama,kuwait city,baghdad,damascus,beirut,amman,jerusalem,sanaa,london,paris,berlin,madrid,rome,lisbon,dublin,brussels,amsterdam,vienna,bern,prague,warsaw,budapest,athens,stockholm,oslo,copenhagen,helsinki,reykjavik,moscow,kyiv,kiev,ankara,tehran,kabul,islamabad,new delhi,delhi,kathmandu,dhaka,colombo,beijing,tokyo,seoul,bangkok,hanoi,manila,jakarta,kuala lumpur,singapore,canberra,wellington,ottawa,washington,mexico city,havana,bogota,lima,caracas,quito,santiago,buenos aires,brasilia,montevideo,asuncion,la paz,nairobi,addis ababa,kampala,kigali,dar es salaam,dodoma,lusaka,harare,pretoria,cape town,abuja,accra,dakar,bamako,niamey,ndjamena,luanda,kinshasa,antananarivo,mogadishu,djibouti,asmara,juba,belgrade,zagreb,sofia,bucharest,bratislava,ljubljana,tallinn,riga,vilnius,minsk,tbilisi,yerevan,baku,astana,tashkent,bishkek,ulaanbaatar,pyongyang,taipei,phnom penh,vientiane,naypyidaw,thimphu,male,valletta,nicosia,monaco,luxembourg,vaduz,andorra la vella,sarajevo,skopje,tirana,podgorica,pristina,chisinau'],
+  ['Colours', 'red,orange,yellow,green,blue,purple,pink,brown,black,white,grey,gray,violet,indigo,turquoise,teal,navy,navy blue,maroon,beige,cream,gold,silver,bronze,crimson,scarlet,magenta,cyan,lime,olive,lavender,lilac,peach,coral,salmon,khaki,tan,mint,ivory,amber,burgundy,charcoal,emerald,jade,ruby,sapphire,mustard,plum,rose,ochre,cerise,aqua,azure,fuchsia,mauve,taupe,copper,rust,sky blue,royal blue,baby blue,dark green,light blue,hot pink,off white,sand,cobalt,vermilion,periwinkle,chartreuse,lemon,apricot,wine,petrol,denim'],
+  ['Body parts', 'head,hair,face,eye,ear,nose,mouth,lip,tooth,teeth,tongue,chin,cheek,forehead,eyebrow,eyelash,eyelid,neck,throat,shoulder,arm,elbow,wrist,hand,finger,thumb,nail,fingernail,palm,knuckle,chest,back,stomach,belly,waist,hip,leg,thigh,knee,shin,calf,ankle,foot,feet,heel,toe,sole,skin,bone,heart,lung,liver,kidney,brain,muscle,blood,skull,rib,spine,jaw,gum,navel,belly button,armpit,vein,artery,nerve,intestine,bladder,pancreas,appendix,tonsil,temple,nostril,pupil,iris,eardrum,collarbone,kneecap,hamstring,bicep,tricep,spleen,windpipe,larynx,oesophagus,esophagus,retina,cornea,buttock,bottom,pelvis,lap,abdomen,torso,scalp,earlobe,big toe,little finger,index finger,wisdom tooth'],
+  ['Sports', 'football,soccer,basketball,tennis,volleyball,handball,baseball,cricket,rugby,golf,hockey,ice hockey,field hockey,boxing,wrestling,judo,karate,taekwondo,fencing,swimming,diving,rowing,sailing,surfing,skiing,snowboarding,skating,ice skating,cycling,running,marathon,athletics,gymnastics,badminton,squash,table tennis,ping pong,archery,shooting,bowling,darts,snooker,pool,billiards,polo,water polo,triathlon,climbing,rock climbing,horse racing,motor racing,formula one,f1,kickboxing,mma,netball,softball,lacrosse,curling,bobsleigh,canoeing,kayaking,weightlifting,powerlifting,high jump,long jump,javelin,discus,pole vault,skateboarding,chess,padel,futsal,beach volleyball,equestrian,horse riding,camel racing,sumo,kung fu,jiu jitsu,muay thai,hurdles,sprinting,decathlon,water skiing,windsurfing,kitesurfing,paragliding,motocross,rally,esports,frisbee,dodgeball,yoga,hiking,fishing'],
+  ['Jobs', 'doctor,nurse,teacher,engineer,pilot,driver,farmer,chef,cook,baker,butcher,waiter,waitress,police officer,policeman,firefighter,fireman,soldier,lawyer,judge,dentist,pharmacist,vet,veterinarian,scientist,programmer,developer,designer,architect,artist,painter,singer,musician,actor,actress,writer,author,journalist,photographer,plumber,electrician,carpenter,mechanic,builder,accountant,banker,cashier,shopkeeper,barber,hairdresser,tailor,cleaner,gardener,fisherman,sailor,captain,astronaut,surgeon,professor,librarian,secretary,manager,receptionist,translator,guard,security guard,postman,mail carrier,taxi driver,imam,priest,athlete,coach,referee,model,dancer,florist,jeweller,jeweler,miner,lifeguard,paramedic,psychologist,economist,politician,president,mayor,diplomat,optician,nanny,zookeeper,delivery driver,blacksmith,potter,poet,flight attendant,news reader,presenter,detective,spy,student,nurse,cleaner,painter,decorator,locksmith,shepherd,beekeeper,bus driver,truck driver,lorry driver,chemist,physicist,biologist,mathematician,historian,engineer,dj,youtuber,influencer,streamer,comedian,magician,clown,chauffeur,butler,maid,courier,surveyor,midwife,therapist,dietitian,nutritionist,physiotherapist,radiologist'],
+  ['Things in a kitchen', 'fork,knife,spoon,plate,bowl,cup,mug,glass,pan,pot,kettle,oven,stove,cooker,microwave,fridge,refrigerator,freezer,toaster,blender,mixer,sink,tap,faucet,dishwasher,cupboard,cutting board,chopping board,grater,peeler,whisk,ladle,spatula,tongs,colander,sieve,strainer,teapot,jug,tray,napkin,apron,oven glove,rolling pin,can opener,tin opener,bottle opener,corkscrew,scale,scales,timer,lid,chopsticks,coffee maker,coffee machine,rice cooker,air fryer,pressure cooker,frying pan,saucepan,wok,baking tray,mortar,pestle,sponge,bin,trash can,tablecloth,salt shaker,pepper mill,thermos,flask,food processor,juicer,measuring cup,saucer,teaspoon,tablespoon,cling film,foil,tea towel,dish rack,spice rack,bread bin,cake tin,muffin tin,grill,hob,extractor fan,kitchen roll,paper towel,dish soap,washing up liquid,toothpick,skewer,funnel,mandoline,cleaver,breadboard,egg cup,pizza cutter,ice cube tray,lunchbox'],
+  ['Clothes', 'shirt,t-shirt,tshirt,trousers,pants,jeans,shorts,skirt,dress,jacket,coat,sweater,jumper,hoodie,cardigan,vest,suit,tie,scarf,hat,cap,beanie,glove,mitten,sock,shoe,boot,sandal,slipper,trainer,sneaker,belt,pyjamas,pajamas,underwear,bra,blouse,tracksuit,uniform,raincoat,poncho,kimono,robe,dressing gown,abaya,thobe,hijab,niqab,turban,shawl,cape,overalls,dungarees,leggings,tights,swimsuit,bikini,blazer,waistcoat,tuxedo,kaftan,jalabiya,burnous,beret,sombrero,flip flop,heels,high heels,loafer,polo shirt,tank top,crop top,gown,veil,bandana,headscarf,balaclava,bow tie,cufflinks,jersey,kit,romper,onesie,parka,anorak,fleece,gilet,windbreaker,trench coat,boxers,briefs,nightgown,sari,sarong,kilt,lab coat,apron,chinos,joggers,sweatpants,wellies,clog,moccasin,stilettos'],
+  ['Musical instruments', 'piano,guitar,electric guitar,bass guitar,violin,viola,cello,double bass,bass,drums,drum,flute,clarinet,oboe,bassoon,saxophone,sax,trumpet,trombone,tuba,french horn,horn,harp,harmonica,accordion,ukulele,banjo,mandolin,xylophone,triangle,tambourine,cymbal,organ,keyboard,synthesizer,synth,recorder,bagpipes,oud,qanun,kanun,darbuka,tabla,sitar,ney,rebab,bongo,conga,maracas,castanets,glockenspiel,marimba,piccolo,didgeridoo,kazoo,lute,lyre,bell,gong,timpani,steel drum,balalaika,erhu,koto,shamisen,cajon,djembe,zither,bouzouki,mizmar,tar,riq,daf,bendir,zurna,cornet,flugelhorn,euphonium,harpsichord,celesta,vibraphone,melodica,ocarina,pan flute,panpipes,theremin,cowbell,snare drum,bass drum,beatbox'],
+  ['Car brands', 'toyota,honda,nissan,mazda,subaru,mitsubishi,suzuki,lexus,infiniti,hyundai,kia,genesis,ford,chevrolet,chevy,dodge,jeep,chrysler,cadillac,buick,gmc,lincoln,tesla,bmw,mercedes,mercedes-benz,benz,audi,volkswagen,vw,porsche,opel,vauxhall,ferrari,lamborghini,maserati,fiat,alfa romeo,lancia,bugatti,peugeot,renault,citroen,skoda,seat,cupra,volvo,saab,jaguar,land rover,range rover,mini,bentley,rolls royce,rolls-royce,aston martin,mclaren,lotus,dacia,geely,chery,byd,haval,great wall,mg,tata,mahindra,proton,isuzu,daihatsu,hummer,ram,polestar,rivian,lada,smart,acura,datsun,pagani,koenigsegg,alpine,ds,jetour,changan,hongqi,nio,lucid,abarth,maybach,ssangyong,lynk'],
+  ['Things that fly', 'bird,plane,airplane,aeroplane,aircraft,helicopter,jet,rocket,kite,balloon,hot air balloon,drone,bee,butterfly,fly,mosquito,eagle,bat,glider,parachute,blimp,airship,dragonfly,moth,wasp,owl,pigeon,seagull,crow,parrot,falcon,hawk,swallow,sparrow,frisbee,paper plane,spaceship,spacecraft,space shuttle,satellite,ladybird,ladybug,hornet,flying fish,dragon,superman,angel,jet pack,hang glider,paraglider,zeppelin,missile,firework,boomerang,bubble,feather,dove,duck,goose,swan,stork,flamingo,vulture,hummingbird,cicada,locust,grasshopper,fairy,witch,ufo,seed,dandelion seed,leaf,snowflake'],
+  ['Things in a classroom', 'desk,chair,board,whiteboard,blackboard,chalk,marker,pen,pencil,eraser,rubber,ruler,book,textbook,notebook,exercise book,bag,schoolbag,backpack,map,globe,clock,computer,projector,scissors,glue,glue stick,sharpener,pencil sharpener,calculator,teacher,student,pupil,window,door,poster,bin,shelf,bookshelf,crayon,paper,folder,stapler,tape,sellotape,compass,protractor,dictionary,timetable,laptop,tablet,speaker,flag,calendar,highlighter,pencil case,register,bell,lamp,light,curtain,fan,heater,air conditioner,cupboard,locker,noticeboard,notice board,duster,board rubber,water bottle,lunchbox,paint,paintbrush,easel,atlas,alphabet,microscope,test tube,sticker,worksheet,homework,exam,quiz,clipboard,pin,drawing pin,paper clip,coat hook,plant'],
+  ['Football clubs', 'real madrid,barcelona,atletico madrid,sevilla,valencia,villarreal,real sociedad,athletic bilbao,real betis,manchester united,man united,manchester city,man city,liverpool,chelsea,arsenal,tottenham,spurs,newcastle,aston villa,everton,west ham,brighton,leicester,leeds,bayern munich,bayern,borussia dortmund,dortmund,bayer leverkusen,leverkusen,rb leipzig,leipzig,juventus,ac milan,milan,inter milan,inter,napoli,roma,lazio,fiorentina,atalanta,psg,paris saint-germain,marseille,lyon,monaco,lille,ajax,psv,feyenoord,porto,benfica,sporting,celtic,rangers,galatasaray,fenerbahce,besiktas,al ahly,zamalek,al hilal,al nassr,al ittihad,al ahli,al ain,al sadd,raja casablanca,raja,wydad,esperance,club africain,etoile du sahel,al ahli tripoli,al ittihad tripoli,al nasr benghazi,al ahly benghazi,al madina,mamelodi sundowns,boca juniors,river plate,flamengo,santos,palmeiras,corinthians,sao paulo,la galaxy,inter miami,club brugge,anderlecht,shakhtar,dynamo kyiv,red star belgrade,olympiacos,panathinaikos,salzburg,copenhagen,young boys,basel,wolves,crystal palace,fulham,brentford,nottingham forest,bournemouth,sunderland']
+];
+const CATS_AR = [
+  ['فواكه', 'تفاح،موز،برتقال،مانجو،عنب،كمثرى،إجاص،خوخ،برقوق،كرز،فراولة،توت،بطيخ،دلاع،شمام،أناناس،كيوي،ليمون،جريب فروت،مشمش،تين،تمر،رمان،بابايا،جوافة،جوز الهند،أفوكادو،يوسفي،كلمنتينا،مندرين،نكتارين،كاكا،سفرجل،ليتشي،دوم،نبق،زيتون،هندي،تين شوكي،كرموس،زعرور،بلح،رطب،عناب،توت أزرق،فاكهة التنين،أترج،نارنج،قشطة،باشن فروت،زبيب،تمر هندي،فراولة برية،شليك،أفوكا،لارنج،بوصفير'],
+  ['خضروات', 'جزر،بطاطا،بطاطس،بصل،ثوم،طماطم،طماطة،بندورة،خيار،خس،ملفوف،كرنب،كرمب،بروكلي،قرنبيط،زهرة،سبانخ،فلفل،فلفل حار،باذنجان،بدنجال،كوسا،كوسة،قرع،يقطين،بازلاء،جلبانة،فاصوليا،فول،ذرة،كرفس،فجل،شمندر،بنجر،لفت،كراث،هليون،خرشوف،قرنون،بامية،فطر،مشروم،بطاطا حلوة،زنجبيل،بقدونس،معدنوس،كزبرة،نعناع،شبت،ملوخية،سلق،جرجير،عدس،حمص،لوبيا،قلقاس،شمر،بسباس،سلطة،فقوس،كابوتشي،قرعة،بصل أخضر'],
+  ['حيوانات', 'أسد،نمر،فهد،ذئب،ثعلب،دب،فيل،زرافة،حمار وحشي،قرد،غوريلا،شمبانزي،كنغر،جمل،ناقة،حصان،حمار،بغل،بقرة،ثور،خروف،كبش،نعجة،ماعز،معزة،تيس،غزال،أرنب،قط،قطة،بسة،كلب،فأر،جرذ،سنجاب،قنفذ،خفاش،ضبع،تمساح،سلحفاة،فكرون،أفعى،ثعبان،حية،سحلية،ضفدع،حوت،دلفين،قرش،سمكة،حوتة،أخطبوط،فقمة،بطريق،نسر،صقر،بومة،حمامة،غراب،ببغاء،دجاجة،ديك،بطة،إوزة،وزة،نعامة،طاووس،عصفور،نحلة،نملة،فراشة،ذبابة،بعوضة،ناموسة،عنكبوت،عقرب،دودة،حلزون،جاموس،وحيد القرن،فرس النهر،كوالا،باندا،لاما،يربوع،جربوع،ضب،ورل،قندس،غرير،وشق،ابن آوى،نمس،حرباء،سرطان،جمبري،روبيان،قنديل البحر،نجم البحر،حصان البحر،خنفساء،جرادة،صرصور،يمامة،هدهد،بجعة،فلامنغو،لقلق،بلبل،كناري،ظبي،وعل،أيل،راكون،بيسون،حمل،عجل،مهر،فرس،نورس،خنزير،ثعلب الصحراء،فنك،قضاعة،سمندل،إغوانا،أبو بريص،بوبريص،جراد،قملة،برغوث،قراد،حريش،بزاق،محار،بلح البحر،كركند،حلوف'],
+  ['دول', 'ليبيا،مصر،تونس،الجزائر،المغرب،موريتانيا،السودان،السعودية،قطر،الإمارات،عمان،البحرين،الكويت،العراق،سوريا،لبنان،الأردن،فلسطين،اليمن،الصومال،جيبوتي،جزر القمر،تركيا،إيران،أفغانستان،باكستان،الهند،بنغلاديش،الصين،اليابان،كوريا،كوريا الجنوبية،كوريا الشمالية،إندونيسيا،ماليزيا،سنغافورة،تايلاند،فيتنام،الفلبين،نيبال،سريلانكا،المالديف،منغوليا،كازاخستان،أوزبكستان،روسيا،أوكرانيا،بولندا،ألمانيا،فرنسا،إسبانيا،البرتغال،إيطاليا،اليونان،بريطانيا،المملكة المتحدة،إنجلترا،إسكتلندا،أيرلندا،هولندا،بلجيكا،سويسرا،النمسا،السويد،النرويج،الدنمارك،فنلندا،آيسلندا،التشيك،سلوفاكيا،المجر،رومانيا،بلغاريا،صربيا،كرواتيا،البوسنة،ألبانيا،مالطا،قبرص،جورجيا،أرمينيا،أذربيجان،كندا،أمريكا،الولايات المتحدة،المكسيك،كوبا،البرازيل،الأرجنتين،تشيلي،كولومبيا،بيرو،فنزويلا،الإكوادور،بوليفيا،الأوروغواي،الباراغواي،أستراليا،نيوزيلندا،نيجيريا،غانا،السنغال،مالي،النيجر،تشاد،الكاميرون،إثيوبيا،إريتريا،كينيا،أوغندا،تنزانيا،رواندا،الكونغو،أنغولا،زامبيا،زيمبابوي،موزمبيق،مدغشقر،جنوب أفريقيا،ناميبيا،بوتسوانا،ساحل العاج،غينيا،بوركينا فاسو،بنين،توغو،ليبيريا،سيراليون،غامبيا،جنوب السودان،لوكسمبورغ،موناكو،الفاتيكان،بيلاروسيا،ليتوانيا،لاتفيا،إستونيا،مولدوفا،سلوفينيا،الجبل الأسود،مقدونيا،كوسوفو،قيرغيزستان،طاجيكستان،تركمانستان،ميانمار،كمبوديا،لاوس،بروناي،تايوان،جامايكا،هايتي،بنما،كوستاريكا،هندوراس،غواتيمالا،نيكاراغوا،السلفادور،الدومينيكان،ترينيداد،فيجي'],
+  ['عواصم', 'طرابلس،القاهرة،تونس،الجزائر،الرباط،نواكشوط،الخرطوم،الرياض،الدوحة،أبوظبي،مسقط،المنامة،الكويت،بغداد،دمشق،بيروت،عمان،القدس،صنعاء،مقديشو،جيبوتي،موروني،لندن،باريس،برلين،مدريد،روما،لشبونة،دبلن،بروكسل،أمستردام،فيينا،برن،براغ،وارسو،بودابست،أثينا،ستوكهولم،أوسلو،كوبنهاغن،هلسنكي،موسكو،كييف،أنقرة،طهران،كابول،إسلام أباد،نيودلهي،كاتماندو،دكا،بكين،طوكيو،سيول،بانكوك،هانوي،مانيلا،جاكرتا،كوالالمبور،سنغافورة،كانبرا،ويلينغتون،أوتاوا،واشنطن،مكسيكو سيتي،هافانا،بوغوتا،ليما،كاراكاس،كيتو،سانتياغو،بوينس آيرس،برازيليا،مونتيفيديو،نيروبي،أديس أبابا،كمبالا،كيغالي،لوساكا،هراري،بريتوريا،أبوجا،أكرا،داكار،باماكو،نيامي،إنجامينا،لواندا،كينشاسا،أسمرة،جوبا،بلغراد،زغرب،صوفيا،بوخارست،تبليسي،يريفان،باكو،طشقند،أستانا،أولان باتور،بيونغ يانغ،تايبيه،فاليتا،نيقوسيا،سراييفو،تيرانا،مالي'],
+  ['ألوان', 'أحمر،أزرق،أخضر،أصفر،أسود،أبيض،برتقالي،بنفسجي،وردي،زهري،بني،رمادي،سماوي،كحلي،ذهبي،فضي،بيج،تركوازي،فيروزي،عنابي،خمري،ليلكي،زيتي،كريمي،نيلي،أرجواني،قرمزي،لبني،موف،عاجي،نحاسي،برونزي،فستقي،تفاحي،رصاصي،بترولي،فوشي،مشمشي،كركمي،خردلي،ليموني،بحري،شمعي،رملي،قهوائي،عسلي،كموني،سكري،أوف وايت،نبيتي،جملي،أزرق فاتح،أخضر غامق'],
+  ['أعضاء الجسم', 'رأس،راس،شعر،وجه،عين،أذن،أنف،فم،شفة،سن،ضرس،لسان،ذقن،خد،جبين،جبهة،حاجب،رمش،جفن،رقبة،عنق،حلق،كتف،ذراع،كوع،مرفق،معصم،رسغ،يد،إصبع،صبع،إبهام،ظفر،كف،صدر،ظهر،بطن،معدة،خصر،ورك،رجل،ساق،فخذ،ركبة،كاحل،قدم،كعب،جلد،عظم،قلب،رئة،كبد،كلية،دماغ،مخ،عضلة،دم،جمجمة،ضلع،عمود فقري،فك،لثة،سرة،إبط،وريد،شريان،عصب،أمعاء،مصران،مثانة،بنكرياس،زائدة،لوزة،صدغ،حنجرة،بلعوم،طحال،مريء،قرنية،شبكية،بؤبؤ،حدقة،ترقوة،أظافر،أسنان،شارب،لحية،كتف،صرة،زند،قفا،نخاع'],
+  ['رياضات', 'كرة القدم،كورة،كرة السلة،التنس،كرة الطائرة،كرة اليد،البيسبول،الكريكيت،الرجبي،الجولف،الهوكي،الملاكمة،المصارعة،الجودو،الكاراتيه،التايكوندو،المبارزة،السباحة،الغوص،التجديف،الإبحار،ركوب الأمواج،التزلج،ركوب الدراجات،الدراجات،الجري،الماراثون،ألعاب القوى،الجمباز،الريشة الطائرة،البادمنتون،الاسكواش،تنس الطاولة،البينغ بونغ،الرماية،البولينج،السهام،البلياردو،السنوكر،البولو،كرة الماء،الترياثلون،التسلق،سباق الخيل،الفروسية،سباق السيارات،الفورمولا،الكيك بوكسينج،الشطرنج،رفع الأثقال،القفز العالي،الوثب الطويل،رمي الرمح،رمي القرص،القفز بالزانة،الكانوي،الكاياك،البادل،كرة الصالات،كرة القدم الشاطئية،سباق الهجن،المشي،اليوغا،الصيد،الكونغ فو،السومو،الجوجيتسو،المواي تاي،الحواجز،الركض،التزلج على الجليد،كمال الأجسام،الرياضات الإلكترونية،الدومينو'],
+  ['مهن', 'طبيب،دكتور،ممرض،ممرضة،معلم،مدرس،أستاذ،مهندس،طيار،سائق،شوفير،مزارع،فلاح،طباخ،شيف،خباز،جزار،قصاب،نادل،شرطي،رجل إطفاء،إطفائي،جندي،عسكري،محامي،قاضي،طبيب أسنان،صيدلي،طبيب بيطري،بيطري،عالم،مبرمج،مصمم،معماري،مهندس معماري،فنان،رسام،مغني،موسيقي،ممثل،كاتب،صحفي،مصور،سباك،كهربائي،نجار،ميكانيكي،بناء،محاسب،مصرفي،كاشير،تاجر،بائع،حلاق،خياط،عامل نظافة،بستاني،صياد،بحار،قبطان،رائد فضاء،جراح،أمين مكتبة،سكرتير،مدير،موظف،موظف استقبال،مترجم،حارس،ساعي بريد،سائق تاكسي،إمام،مؤذن،رياضي،لاعب،مدرب،حكم،عارض أزياء،راقص،بائع زهور،صائغ،عامل منجم،منقذ،مسعف،طبيب نفسي،اقتصادي،سياسي،رئيس،وزير،عمدة،دبلوماسي،مربية،حداد،فخار،شاعر،مذيع،مضيف طيران،مضيفة،عطار،ساعاتي،دهان،بقال،خضار،فران،راعي،نحال،سفير،ضابط،محقق،جاسوس،طالب،بواب،سمكري،لحام،حجام،قارئ،محفظ،مرشد سياحي،يوتيوبر،مبرمج ألعاب،خطاط،نقاش'],
+  ['أدوات المطبخ', 'شوكة،سكين،ملعقة،صحن،طبق،زبدية،كوب،كأس،كاس،فنجان،مقلاة،طاوة،طنجرة،قدر،غلاية،براد،فرن،كوشة،موقد،بوتاجاز،طباخ،ميكروويف،ثلاجة،فريزر،محمصة،خلاط،عجانة،مغسلة،حوض،حنفية،صنبور،غسالة صحون،خزانة،لوح تقطيع،مبشرة،مقشرة،مضرب،مغرفة،كفكير،ملقط،مصفاة،إبريق،إبريق شاي،صينية،منديل،مريول،مريلة،شوبك،فتاحة علب،فتاحة،ميزان،مؤقت،غطاء،عيدان،ماكينة قهوة،طنجرة ضغط،قلاية هوائية،صاج،هاون،مهراس،مدقة،إسفنجة،سلة مهملات،مفرش،مملحة،ترمس،عصارة،محضرة طعام،دلة،كنكة،جزوة،سلطانية،طاسة،جاط،قصعة،كسكاس،مسن،ملاعق،سكاكين،صحون،أكواب،مقص،قمع،سيخ،قالب كيك،رف بهارات،كيس،ورق ألمنيوم،منشفة'],
+  ['ملابس', 'قميص،تيشيرت،بنطلون،سروال،جينز،شورت،تنورة،جيبة،فستان،جاكيت،جاكيتة،معطف،بالطو،كنزة،سترة،هودي،صدرية،سديري،بدلة،ربطة عنق،كرافتة،وشاح،شال،قبعة،كاب،طاقية،كبوس،قفازات،جوارب،كلسات،شراب،حذاء،جزمة،صباط،صندل،شبشب،نعال،حزام،بيجامة،ملابس داخلية،بلوزة،بدلة رياضية،ترنينق،زي مدرسي،معطف مطر،عباية،عباءة،ثوب،دشداشة،جلابية،جلابة،قفطان،برنس،حجاب،نقاب،عمامة،شماغ،غترة،عقال،كوفية،طربوش،شنة،فرملة،حولي،جرد،روب،جبة،كندورة،مايوه،بدلة سباحة،بادي،سليب،كبوت،فيست،بوط,مشدة,شيشية,كاط'],
+  ['مدن ليبية', 'طرابلس،بنغازي،مصراتة،الزاوية،البيضاء،سبها،طبرق،درنة،زليتن،الخمس،غريان،صبراتة،صرمان،زوارة،العجيلات،ترهونة،بني وليد،سرت،أجدابيا،المرج،شحات،سوسة،القبة،توكرة،البريقة،رأس لانوف،الكفرة،أوباري،مرزق،غات،غدامس،نالوت،يفرن،جادو،الزنتان،الرجبان،مزدة،ودان،هون،سوكنة،الجفرة،براك،تاجوراء،جنزور،القره بوللي،مسلاتة،الأبيار،قمينس،سلوق،جالو،أوجلة،الجغبوب،امساعد،الأصابعة،ككلة،القلعة،الرياينة،الحرابة،تيجي،بدر،العزيزية،الماية،رقدالين،الجميل،زلطن،الوطية،الكفرة،تازربو،الشويرف،القطرون،أم الأرانب،تراغن،وادي عتبة،الزويتينة،الأثرون،كاباو،الحواريش،قصر الأخيار،بئر الغنم،ترهونة،الشقيقة'],
+  ['أسماء أولاد', 'محمد،أحمد،علي،عمر،خالد،يوسف،إبراهيم،عبدالله،عبدالرحمن،حسن،حسين،مصطفى،محمود،سالم،سعيد،صالح،طارق،أيمن،أنس،إسماعيل،إياد،بلال،جمال،حمزة،رامي،زياد،سامي،سليمان،طه،عادل،عثمان،عماد،فارس،فراس،فيصل،كريم،ماهر،مالك،معاذ،منصور،مهند،نبيل،نادر،نور الدين،هاني،هشام،وليد،ياسر،يحيى،يونس،آدم،أسامة،أكرم،أمين،باسم،بشير،تامر،ثامر،جابر،جلال،حازم،حامد،حمدي،خليل،رائد،رشيد،رضا،زكريا،سامر،سفيان،شادي،شريف،صلاح،ضياء،عاصم،عبدالسلام،عبدالحميد،عبدالرزاق،عبدالعزيز،عصام،علاء،عمار،غسان،فتحي،فؤاد،قاسم،لؤي،مجدي،مراد،مروان،معتز،مفتاح،ميلاد،ناصر،نزار،هيثم،وائل،وسيم،ياسين،يزيد،موسى،عيسى،نوح،داود،عبدالباسط،عبدالحكيم،الهادي،المهدي،الطاهر،الصادق،المبروك،الصديق،عبدالمنعم،رمضان،سند،فرج،مختار،منير،نوري'],
+  ['أسماء بنات', 'فاطمة،مريم،عائشة،خديجة،زينب،سارة،نور،هدى،ليلى،أمل،آمنة،أسماء،إيمان،آية،بشرى،جميلة،حنان،حليمة،خلود،دعاء،رانيا،رنا،ريم،زهرة،سلمى،سمية،سناء،سعاد،شيماء،صفاء،عبير،علا،غادة،فرح،لبنى،لمياء،لينا،مروة،منى،مها،ميساء،نادية،نجلاء،نسرين،نهى،هالة،هبة،هند،وفاء،ياسمين،رحاب،رقية،روان،ريهام،سجى،سهام،شهد،صابرين،عفاف،غزلان،فادية،كوثر،لجين،ملك،منال،ندى،نوال،هاجر،وداد،جنى،تسنيم،بسمة،حياة،رحمة،سلوى،عزيزة،فايزة،مبروكة،نعيمة،حواء،سميرة،أسيل،دانة،ريتاج،جود،لانا،تالا،ليان،رهف،يارا،سدرة،ميار،رزان،حنين،آلاء،خيرية،سالمة،فتحية،نجاة،زهراء,ابتسام,إسراء,أريج,بثينة,جيهان,حسناء,دينا,رباب'],
+  ['طيور', 'نسر،صقر،باز،عقاب،بومة،حمامة،يمامة،غراب،ببغاء،دجاجة،ديك،بطة،إوزة،نعامة،طاووس،عصفور،بلبل،كناري،هدهد،بجعة،فلامنغو،لقلق،نورس،بطريق،طائر الطنان،نقار الخشب،سنونو،خطاف،حسون،شحرور،كروان،قطا،حجل،سمان،رخمة،طائر الرفراف،مالك الحزين،أبو منجل،كركي،حبارى،ديك رومي،حبش،زرزور،دوري،قبرة،طائر الجنة،الوقواق،إيمو،كيوي،مينا،باشق،شاهين،عوسق،بوم،زاغ،فلامينجو،تمير،بلشون،غاق,بط,وز,دجاج']
+];
+
+/* the same word written another way still counts: case, spaces, "the", plurals, Arabic alef/ya/ta marbuta, "al-" and diacritics don't matter */
+function baseNorm(s) {
+  return String(s == null ? '' : s).toLowerCase()
+    .replace(/[ً-ْـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    .replace(/^(the|a|an) /, '').replace(/(^| )ال(?=\S\S)/g, '$1');
+}
+function norm(s) { return baseNorm(s).replace(/ /g, ''); }
+/* every form a written word might match: itself and, for English, its singular */
+function forms(s) {
+  const n = norm(s);
+  const out = new Set([n]);
+  if (/^[a-z]+$/.test(n) && n.length > 3) {
+    if (/ies$/.test(n)) out.add(n.slice(0, -3) + 'y');
+    if (/(ches|shes|xes|ses|oes)$/.test(n)) out.add(n.slice(0, -2));
+    if (/s$/.test(n) && !/ss$/.test(n)) out.add(n.slice(0, -1));
+    if (n === 'teeth') out.add('tooth');
+    if (n === 'feet') out.add('foot');
+    if (n === 'mice') out.add('mouse');
+  }
+  return [...out];
+}
+function buildCats(raw) {
+  return raw.map(([name, list]) => {
+    const words = [...new Set(list.split(/[,،]/).map(w => w.trim()).filter(Boolean))];
+    const set = new Set();
+    words.forEach(w => set.add(norm(w)));
+    return { name, words, set };
+  });
+}
+const CATS = { en: buildCats(CATS_EN), ar: buildCats(CATS_AR) };
+const LIVES = [1, 2, 3], FUSES = { short: [8, 18], normal: [14, 30], long: [22, 45] };
+
+const LS = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+const SS = (() => { try { return window.sessionStorage; } catch (e) { return null; } })();
+function getItem(st, k) { try { const v = st && st.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function setItem(st, k, v) { try { if (!st) return; if (v == null) st.removeItem(k); else st.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const rid = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function cleanText(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 32); }
+function fixOpts(o) { o = o || {}; return { lang: o.lang === 'ar' ? 'ar' : 'en', lives: LIVES.includes(+o.lives) ? +o.lives : 2, fuse: FUSES[o.fuse] ? o.fuse : 'normal', check: o.check === 'free' ? 'free' : 'list' }; }
+
+const me = (() => { let id = getItem(SS, 'wb-id'); if (!id) { id = rid(); setItem(SS, 'wb-id', id); } return id; })();
+let myName = getItem(LS, 'wb-name') || '';
+const onlineOK = !/claude|anthropic/i.test(location.hostname) && location.protocol !== 'data:';
+
+let role = null;      // 'solo' | 'host' | 'guest' | null
+let roomCode = '';
+let S = null;         // full game state (solo and host only)
+let V = null;         // what this screen shows
+let timer = null, token = 0;
+let pickFor = '', shownOver = null;
+let homeMsg = '', homeErr = false;
+
+/* ================= game engine (runs on the host / solo device) ================= */
+function newPlayer(id, name, bot) { return { id, name, bot: !!bot, online: true, lives: 0, wins: 0, said: 0, skill: bot ? 0.35 + Math.random() * 0.5 : 0 }; }
+function idxOf(pid) { return S.players.findIndex(p => p.id === pid); }
+function addLog(t) { S.log.push(t); if (S.log.length > 80) S.log.shift(); }
+function botName() { return BOT_NAMES.find(n => !S.players.some(p => p.name === n)) || 'Computer ' + (S.players.length + 1); }
+function watching() { return S.players.some(q => !q.bot && q.online); }
+function needs(i) { const p = S.players[i]; return p.bot || p.online; }
+function alive(i) { return S.players[i] && S.players[i].lives > 0; }
+function aliveList() { return S.players.map((p, i) => i).filter(alive); }
+function cat() { return CATS[S.lang][S.cat]; }
+
+function baseState(mode, opts) {
+  return { v: 1, mode, hostId: me, players: [], waiting: [], phase: 'lobby', opts: fixOpts(opts), game: 0, lang: 'en',
+    round: 0, cat: -1, catsUsed: { en: [], ar: [] }, words: [], turn: -1, turnAt: 0, roundAt: 0, fuseAt: 0, rej: null, botAt: 0, boom: null, out: [], log: [] };
+}
+function seatWaiting() {
+  while (S.waiting.length) {
+    const w = S.waiting[0];
+    if (S.players.length < MAX_PLAYERS) S.players.push(newPlayer(w.id, w.name, false));
+    else {
+      const b = S.players.map(p => p.bot).lastIndexOf(true);
+      if (b < 0) break;
+      S.players[b] = newPlayer(w.id, w.name, false);
+    }
+    S.players[S.players.length - 1].online = w.online !== false;
+    S.waiting.shift();
+  }
+}
+function schedule(fn, ms) {
+  clearTimeout(timer);
+  const t = token;
+  timer = setTimeout(() => { if (t === token) fn(); }, ms);
+}
+
+function newGame() {
+  seatWaiting();
+  S.game++; S.round = 0; S.out = [];
+  S.lang = S.opts.lang;
+  S.players.forEach(p => { p.lives = S.opts.lives; p.said = 0; });
+  addLog(`Game ${S.game}: ${S.opts.lives} ${S.opts.lives === 1 ? 'life' : 'lives'} each.`);
+  newRound(Math.floor(Math.random() * S.players.length));
+}
+function pickCat() {
+  const all = CATS[S.lang];
+  const used = S.catsUsed[S.lang] || (S.catsUsed[S.lang] = []);
+  let free = all.map((c, i) => i).filter(i => !used.includes(i));
+  if (!free.length) { S.catsUsed[S.lang] = []; free = all.map((c, i) => i); }
+  const k = free[Math.floor(Math.random() * free.length)];
+  S.catsUsed[S.lang].push(k);
+  return k;
+}
+function newRound(start) {
+  token++; clearTimeout(timer);
+  S.round++;
+  S.cat = pickCat();
+  S.words = []; S.rej = null; S.boom = null;
+  S.phase = 'play';
+  const [lo, hi] = FUSES[S.opts.fuse];
+  S.roundAt = Date.now();
+  S.fuseAt = S.roundAt + (lo + Math.random() * (hi - lo)) * 1000;
+  let t = start;
+  if (!alive(t)) t = nextAlive(t);
+  giveBomb(t);
+  addLog(`Round ${S.round}: ${cat().name}.`);
+  step();
+}
+function nextAlive(i) {
+  const n = S.players.length;
+  for (let k = 1; k <= n; k++) { const j = (i + k) % n; if (alive(j)) return j; }
+  return i;
+}
+function giveBomb(i) {
+  S.turn = i; S.turnAt = Date.now(); S.rej = null; S.typing = '';
+  const p = S.players[i];
+  S.botAt = p && p.bot ? Date.now() + (watching() ? 1200 + Math.random() * 1000 + Math.random() * 7000 * (1 - p.skill) : 30) : 0;
+}
+function usedSet() { return new Set(S.words.flatMap(w => forms(w.w))); }
+function judge(text) {
+  const t = cleanText(text);
+  const f = forms(t);
+  if (!f[0] || f[0].length < 2) return { ok: false, why: 'short' };
+  const used = usedSet();
+  if (f.some(x => used.has(x))) return { ok: false, why: 'used' };
+  if (S.opts.check === 'list' && !f.some(x => cat().set.has(x))) return { ok: false, why: 'list' };
+  return { ok: true, text: t };
+}
+function doWord(pi, text) {
+  if (S.phase !== 'play' || pi !== S.turn) return;
+  const j = judge(text);
+  if (!j.ok) { S.rej = { pi, text: cleanText(text), why: j.why, n: (S.rej && S.rej.pi === pi ? S.rej.n : 0) + 1 }; changed(); return; }
+  S.words.push({ w: j.text, pi });
+  S.players[pi].said++;
+  giveBomb(nextAlive(pi));
+  changed();
+}
+function botWord() {
+  const used = usedSet();
+  const free = shuffle(cat().words).filter(w => !forms(w).some(x => used.has(x)));
+  return free[0] || null;
+}
+function tick() {
+  if (S.phase !== 'play') return;
+  const now = Date.now();
+  if (now >= S.fuseAt) { explode(); return; }
+  const p = S.players[S.turn];
+  if (p && p.bot && S.botAt && now >= S.botAt) {
+    const w = botWord();
+    if (w) { doWord(S.turn, w); }
+    else S.botAt = 0; /* the computer is stuck: it just holds the bomb */
+  } else if (p && !p.bot && !p.online && now - S.turnAt > 2500) {
+    giveBomb(nextAlive(S.turn)); changed(); /* away players pass straight on */
+  }
+  schedule(tick, 200);
+}
+function step() {
+  changed();
+  if (S.phase === 'play') schedule(tick, 200);
+  else if (S.phase === 'boom') schedule(afterBoom, watching() ? BOOM_MS : 50);
+}
+function explode() {
+  token++; clearTimeout(timer);
+  const i = S.turn, p = S.players[i];
+  p.lives = Math.max(0, p.lives - 1);
+  const outNow = p.lives === 0;
+  if (outNow) S.out.push(i);
+  S.boom = { pi: i, out: outNow, words: S.words.length, cat: cat().name };
+  S.phase = 'boom';
+  addLog(`Boom! ${p.name} was holding the bomb${outNow ? ' and is out' : `, ${p.lives} ${p.lives === 1 ? 'life' : 'lives'} left`}. ${S.words.length} answers that round.`);
+  if (aliveList().length <= 1) {
+    S.phase = 'over';
+    const w = aliveList()[0];
+    if (w != null) { S.players[w].wins = (S.players[w].wins || 0) + 1; addLog(`${S.players[w].name} wins!`); }
+  }
+  step();
+}
+function afterBoom() {
+  if (S.phase !== 'boom') return;
+  newRound(S.boom.pi);
+}
+
+function handleAct(pid, act, data) {
+  if (!S) return;
+  data = data || {};
+  const pi = idxOf(pid);
+  const isHost = pid === S.hostId;
+  if (act === 'word') { doWord(pi, data.text); return; }
+  if (act === 'typing') { if (S.phase === 'play' && pi === S.turn) { S.typing = cleanText(data.text).slice(0, 32); changedLight(); } return; }
+  if (!isHost) return;
+  if (act === 'addBot') {
+    if (S.phase !== 'lobby' || S.players.length >= MAX_PLAYERS) return;
+    S.players.push(newPlayer('bot-' + rid(), botName(), true));
+    changed();
+  } else if (act === 'remove') {
+    if (S.phase !== 'lobby' || data.id === S.hostId) return;
+    const i = idxOf(data.id);
+    if (i < 0) return;
+    S.players.splice(i, 1);
+    conns.forEach(c => { if (c.pid === data.id) { try { c.send({ t: 'kicked' }); } catch (e) { /* gone */ } } });
+    changed();
+  } else if (act === 'settings') {
+    if (S.phase !== 'lobby') return;
+    S.opts = fixOpts(data);
+    changed();
+  } else if (act === 'start') {
+    if (S.phase !== 'lobby' || S.players.length < MIN_PLAYERS) return;
+    newGame();
+  } else if (act === 'next') {
+    if (S.phase === 'over') newGame();
+    else if (S.phase === 'boom') afterBoom();
+  } else if (act === 'lobby') {
+    if (S.phase !== 'over') return;
+    seatWaiting();
+    S.phase = 'lobby';
+    changed();
+  }
+}
+/* what someone is typing goes out at most a few times a second */
+let lightT = 0;
+function changedLight() { if (lightT) return; lightT = setTimeout(() => { lightT = 0; if (S && S.phase === 'play') changed(); }, 250); }
+
+/* the fuse is secret: everyone only sees how long the round has been going */
+function viewFor(pid) {
+  const idx = S.players.findIndex(p => p.id === pid);
+  const v = JSON.parse(JSON.stringify({ mode: S.mode, phase: S.phase, opts: S.opts, game: S.game, round: S.round, lang: S.lang,
+    log: S.log, hostId: S.hostId, waiting: S.waiting.map(w => w.name), words: S.words.slice(-40), count: S.words.length, turn: S.turn, boom: S.boom, out: S.out }));
+  v.me = idx;
+  v.cat = S.cat >= 0 ? cat().name : '';
+  v.age = S.phase === 'play' ? Date.now() - S.roundAt : 0;
+  v.turnAge = S.phase === 'play' ? Date.now() - S.turnAt : 0;
+  v.typing = S.phase === 'play' && S.turn !== idx ? (S.typing || '') : '';
+  v.rej = S.rej && S.rej.pi === idx && S.turn === idx ? S.rej : null;
+  v.players = S.players.map(p => ({ id: p.id, name: p.name, bot: p.bot, online: p.online, lives: p.lives, wins: p.wins || 0, said: p.said }));
+  return v;
+}
+
+/* Game Night: who placed where when a match ends (null while it is still going) */
+function nightRank() {
+  if (S.phase !== 'over') return null;
+  return S.players.map((p, i) => { const k = S.out.indexOf(i); return { name: p.name, bot: !!p.bot, place: k < 0 ? 0 : S.out.length - k }; });
+}
+function changed() {
+  if (S && S.phase !== 'play') S.typing = '';
+  if (role === 'host') broadcast();
+  if (role === 'host' && window.GN) GN.report(nightRank());
+  if (role === 'host' || role === 'solo') {
+    V = viewFor(me);
+    if (role === 'solo') setItem(LS, 'wb-solo', S);
+    else setItem(LS, 'wb-host', { code: roomCode, S });
+  }
+  render();
+}
+
+/* ================= networking (host-authoritative rooms) =================
+   A direct phone-to-phone link (PeerJS) is tried first. Public MQTT relays carry the same
+   messages as a backup when a network blocks the direct link. */
+const PEER_PREFIX = 'gamenight-bomb-room-';
+const RELAYS = [
+  ['wss://public.cloud.shiftr.io:443', { username: 'public', password: 'public' }],
+  ['wss://broker.hivemq.com:8884/mqtt', {}],
+  ['wss://broker.emqx.io:8084/mqtt', {}]
+];
+const RELAY_ROOT = 'gamenight-bomb-v1/';
+let peer = null, hostConn = null, link = null, everConnected = false;
+const conns = new Set(), relayConns = new Map();
+let stateSeq = 0, hostSess = '', lastState = { hs: null, sv: 0 };
+let fallbackTimer = 0, giveUpTimer = 0, retryTimer = 0, helloIv = 0, beatIv = 0, lastHostMsg = 0;
+const relay = { clients: [], seq: 0, sess: '', seen: new Map() };
+
+function netReady() { return typeof Peer !== 'undefined' || typeof mqtt !== 'undefined'; }
+let netWait = false;
+function waitNet(fn) { if (window.NET_DONE) return false; if (!netWait) { netWait = true; NET.then(() => { netWait = false; fn(); }); } return true; }
+function newCode() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
+function peerIdFor(code) { return PEER_PREFIX + code.toLowerCase(); }
+function roomTopic(rest) { return 'room/' + roomCode.toLowerCase() + '/' + rest; }
+let netText = '', netWarn = false;
+function setNet(text, warn) { netText = text || ''; netWarn = !!warn; renderNet(); }
+
+function relayStart(listen, onMsg) {
+  relayStop();
+  if (typeof mqtt === 'undefined') return;
+  relay.sess = Math.random().toString(36).slice(2, 8);
+  const topic = RELAY_ROOT + listen;
+  relay.clients = RELAYS.map(([url, o]) => {
+    let c;
+    try { c = mqtt.connect(url, Object.assign({}, o, { clientId: 'wb-' + me + '-' + Math.random().toString(36).slice(2, 6), connectTimeout: 10000, reconnectPeriod: 4000, keepalive: 30 })); }
+    catch (e) { return null; }
+    c.on('connect', () => c.subscribe(topic));
+    c.on('message', (t, buf) => {
+      let env; try { env = JSON.parse(buf.toString()); } catch (e) { return; }
+      if (!env || !env.id || env.f === me || relay.seen.has(env.id)) return;
+      relay.seen.set(env.id, 1);
+      if (relay.seen.size > 600) relay.seen.delete(relay.seen.keys().next().value);
+      onMsg(env.m, String(env.f || ''));
+    });
+    c.on('error', () => {});
+    return c;
+  }).filter(Boolean);
+}
+function relaySend(to, m) {
+  const env = JSON.stringify({ f: me, id: me + '.' + relay.sess + '.' + (++relay.seq), m });
+  relay.clients.forEach(c => { if (c.connected) { try { c.publish(RELAY_ROOT + to, env); } catch (e) { /* skip */ } } });
+}
+function relayStop() {
+  relay.clients.forEach(c => { try { c.end(true); } catch (e) { /* skip */ } });
+  relay.clients = []; relay.seen.clear();
+}
+
+/* ---- host ---- */
+function broadcast() {
+  const sv = ++stateSeq;
+  conns.forEach(c => { if (c.open && c.pid) { try { c.send({ t: 'state', v: viewFor(c.pid), hs: hostSess, sv }); } catch (e) { /* dropped */ } } });
+}
+function startHostRelay() {
+  relayConns.clear();
+  relayStart(roomTopic('host'), (m, f) => {
+    if (role !== 'host' || !m || !f) return;
+    let c = relayConns.get(f);
+    if (!c) {
+      if (m.t !== 'hello') return;
+      c = { relay: true, from: f, pid: null, open: true, seen: 0, send: x => relaySend(roomTopic('g/' + f), x), close() { this.open = false; } };
+      relayConns.set(f, c);
+    }
+    c.seen = Date.now();
+    if (m.t !== 'ping') hostReceive(c, m);
+  });
+  clearInterval(beatIv);
+  /* every guest pings every 5s; anyone silent for 15-20s is treated as gone, and the computer covers their turns */
+  beatIv = setInterval(() => {
+    const now = Date.now();
+    relayConns.forEach((c, f) => { if (now - c.seen > 20000) { relayConns.delete(f); c.open = false; hostDrop(c); } });
+    conns.forEach(c => {
+      if (!c.relay && c.seen && now - c.seen > 15000) { try { c.close(); } catch (e) { /* skip */ } hostDrop(c); }
+      else { try { c.send({ t: 'ping' }); } catch (e) { /* skip */ } }
+    });
+  }, 5000);
+}
+function openHostPeer(attempt) {
+  attempt = attempt || 0;
+  if (typeof Peer === 'undefined') { setNet('Room open · backup link'); return; }
+  setNet('Opening room…', true);
+  peer = new Peer(peerIdFor(roomCode), { debug: 1 });
+  peer.on('open', () => setNet('Room open'));
+  peer.on('connection', c => {
+    c.on('data', m => hostReceive(c, m));
+    c.on('close', () => hostDrop(c));
+    c.on('error', () => hostDrop(c));
+  });
+  peer.on('disconnected', () => { setNet('Reconnecting…', true); setTimeout(() => { try { if (peer && !peer.destroyed) peer.reconnect(); } catch (e) { /* skip */ } }, 1500); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && attempt < 12) {
+      setNet('Reopening room…', true);
+      try { peer.destroy(); } catch (x) { /* skip */ }
+      setTimeout(() => { if (role === 'host') openHostPeer(attempt + 1); }, 3000);
+    } else if (e.type !== 'peer-unavailable') setNet('Connection problem (' + e.type + ')', true);
+  });
+}
+function hostReceive(c, m) {
+  if (!m || typeof m !== 'object' || !S) return;
+  c.seen = Date.now();
+  if (m.t === 'ping') return;
+  if (m.t === 'away' && c.pid) {
+    conns.delete(c);
+    const p = S.players.find(x => x.id === c.pid);
+    if (p) p.online = false;
+    const w = S.waiting.find(x => x.id === c.pid);
+    if (w) w.online = false;
+    afterPresence();
+    return;
+  }
+  if (m.t === 'hello') {
+    const pid = String(m.cid || '').slice(0, 24);
+    if (!pid || pid === S.hostId) { try { c.close(); } catch (e) { /* skip */ } return; }
+    const name = String(m.name || '').trim().slice(0, 14) || 'Player';
+    c.pid = pid; conns.add(c);
+    let p = S.players.find(x => x.id === pid);
+    if (!p) {
+      p = S.players.find(x => !x.bot && !x.online && x.id !== S.hostId && x.name.toLowerCase() === name.toLowerCase());
+      if (p) p.id = pid;
+    }
+    if (p) { p.name = name; p.online = true; afterPresence(); return; }
+    const w = S.waiting.find(x => x.id === pid);
+    if (w) { w.name = name; w.online = true; changed(); return; }
+    if (S.phase === 'lobby') {
+      if (S.players.length < MAX_PLAYERS) S.players.push(newPlayer(pid, name, false));
+      else {
+        const b = S.players.map(x => x.bot).lastIndexOf(true);
+        if (b < 0) { try { c.send({ t: 'full' }); } catch (e) { /* skip */ } conns.delete(c); return; }
+        S.players[b] = newPlayer(pid, name, false);
+      }
+    } else S.waiting.push({ id: pid, name, online: true });
+    addLog(`${name} joined the room.`);
+    changed();
+    return;
+  }
+  if (m.t === 'bye' && c.pid) {
+    const i = idxOf(c.pid);
+    if (S.phase === 'lobby' && i >= 0) S.players.splice(i, 1);
+    S.waiting = S.waiting.filter(w => w.id !== c.pid);
+    conns.delete(c);
+    if (S.phase !== 'lobby' && i >= 0 && S.players[i] && S.players[i].id === c.pid) { S.players[i].online = false; afterPresence(); return; }
+    changed();
+    return;
+  }
+  if (m.t === 'act' && c.pid) handleAct(c.pid, String(m.act), m.data);
+}
+function hostDrop(c) {
+  if (!conns.has(c)) return;
+  conns.delete(c);
+  if (c.pid && ![...conns].some(x => x.pid === c.pid)) {
+    const p = S && S.players.find(x => x.id === c.pid);
+    if (p) p.online = false;
+    const w = S && S.waiting.find(x => x.id === c.pid);
+    if (w) w.online = false;
+    afterPresence();
+  }
+}
+function afterPresence() {
+  if (!S) return;
+  step();
+}
+function normalizeHost() {
+  S.players.forEach(p => { if (!p.bot) p.online = p.id === me; });
+  S.waiting.forEach(w => { w.online = false; });
+  token++; clearTimeout(timer);
+  if (S.phase !== 'lobby') step();
+}
+
+/* ---- guest ---- */
+function joinRoom(code) {
+  role = 'guest'; roomCode = code; V = null; everConnected = false; link = null; lastState = { hs: null, sv: 0 };
+  homeMsg = 'Connecting to room ' + code + '…'; homeErr = false;
+  render();
+  setNet('Connecting…', true);
+  relayStart(roomTopic('g/' + me), guestRelayMsg);
+  clearTimeout(fallbackTimer); fallbackTimer = setTimeout(useRelay, 4000);
+  clearTimeout(giveUpTimer);
+  giveUpTimer = setTimeout(() => {
+    if (role === 'guest' && !everConnected) leave(`Couldn't reach room ${code}. Check the code, and that the host still has the game open.`);
+  }, 25000);
+  clearInterval(beatIv);
+  beatIv = setInterval(() => {
+    if (role !== 'guest' || !link || !hostConn) return;
+    try { hostConn.send({ t: 'ping' }); } catch (e) { /* skip */ }
+    if (Date.now() - lastHostMsg > 16000) {
+      setNet('Lost the host. Reconnecting…', true);
+      if (link === 'relay') hostConn.send({ t: 'hello', cid: me, name: myName });
+      else { link = null; hostConn = null; lastHostMsg = Date.now(); retryLater(); useRelay(); }
+    }
+  }, 5000);
+  if (typeof Peer === 'undefined') { useRelay(); return; }
+  peer = new Peer({ debug: 1 });
+  peer.on('open', connectHost);
+  peer.on('disconnected', () => { setTimeout(() => { try { if (peer && !peer.destroyed) peer.reconnect(); } catch (e) { /* skip */ } }, 1500); });
+  peer.on('error', e => {
+    if (link === 'relay') return;
+    useRelay();
+    setNet(e.type === 'peer-unavailable' ? (everConnected ? 'Host not reachable. Retrying…' : 'Trying another way to reach the room…') : 'Connection problem. Retrying…', true);
+    retryLater();
+  });
+}
+function linked(how) {
+  everConnected = true; link = how; clearTimeout(giveUpTimer); lastHostMsg = Date.now();
+  setNet('Connected' + (how === 'relay' ? ' · backup link' : ''));
+  setItem(LS, 'wb-guest', { code: roomCode });
+}
+function useRelay() {
+  if (role !== 'guest' || link === 'peer' || helloIv) return;
+  const hello = () => {
+    if (role !== 'guest' || link) { clearInterval(helloIv); helloIv = 0; return; }
+    relaySend(roomTopic('host'), { t: 'hello', cid: me, name: myName });
+  };
+  helloIv = setInterval(hello, 2000); hello();
+}
+function relayHostConn() { return { relay: true, open: true, send: m => relaySend(roomTopic('host'), m) }; }
+function guestRelayMsg(m) {
+  if (role !== 'guest' || !m) return;
+  lastHostMsg = Date.now();
+  if (m.t !== 'state' && m.t !== 'full' && m.t !== 'kicked' && m.t !== 'closed') return;
+  if (m.t === 'state' && link !== 'peer' && link !== 'relay') { hostConn = relayHostConn(); linked('relay'); }
+  else if (link === 'relay') setNet('Connected · backup link');
+  if (link === 'relay' || m.t !== 'state') guestMsg(m);
+}
+function guestMsg(m) {
+  if (!m) return;
+  if (m.t === 'full') { leave('That room is full. Rooms hold 10 players.'); return; }
+  if (m.t === 'kicked') { leave('The host removed you from the room.'); return; }
+  if (m.t === 'closed') { leave('The host closed the room.'); return; }
+  if (m.t !== 'state') return;
+  if (m.hs === lastState.hs && m.sv <= lastState.sv) return;
+  lastState = { hs: m.hs, sv: m.sv };
+  V = m.v;
+  render();
+}
+function connectHost() {
+  if (!peer || peer.destroyed || role !== 'guest') return;
+  const c = peer.connect(peerIdFor(roomCode), { reliable: true });
+  if (!link) hostConn = c;
+  c.on('open', () => { hostConn = c; c.send({ t: 'hello', cid: me, name: myName }); linked('peer'); });
+  c.on('data', m => { if (link === 'peer' && hostConn === c) { lastHostMsg = Date.now(); guestMsg(m); } });
+  c.on('close', () => {
+    if (role === 'guest' && hostConn === c) { link = null; hostConn = null; setNet('Lost the host. Reconnecting…', true); retryLater(); useRelay(); }
+  });
+}
+function retryLater() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    if (!peer || peer.destroyed || role !== 'guest') return;
+    if (peer.disconnected) { try { peer.reconnect(); } catch (e) { /* skip */ } setTimeout(connectHost, 1500); }
+    else connectHost();
+  }, 2500);
+}
+
+/* ---- shared ---- */
+function act(name, data) {
+  if (role === 'guest') { if (hostConn && hostConn.open) hostConn.send({ t: 'act', act: name, data }); }
+  else if (S) handleAct(me, name, data);
+}
+
+function leave(msg) {
+  if (role === 'guest' && hostConn && hostConn.open) { try { hostConn.send({ t: 'bye' }); } catch (e) { /* skip */ } }
+  if (role === 'host') conns.forEach(c => { try { c.send({ t: 'closed' }); } catch (e) { /* skip */ } });
+  token++; clearTimeout(timer);
+  clearTimeout(retryTimer); clearTimeout(fallbackTimer); clearTimeout(giveUpTimer); clearInterval(helloIv); clearInterval(beatIv); helloIv = 0;
+  const p = peer; setTimeout(() => { try { p && p.destroy(); } catch (e) { /* skip */ } }, 300);
+  setTimeout(relayStop, 300);
+  relayConns.clear(); conns.clear(); link = null; peer = null; hostConn = null;
+  if (role === 'host') setItem(LS, 'wb-host', null);
+  if (role === 'guest') setItem(LS, 'wb-guest', null);
+  role = null; S = null; V = null; roomCode = ''; pickFor = ''; shownOver = null;
+  homeMsg = msg || ''; homeErr = !!msg;
+  setNet('');
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  closeModal();
+  render();
+}
+
+/* ================= rendering ================= */
+function myPlayer() { return V && V.me >= 0 ? V.players[V.me] : null; }
+function isRoomHost() { return role === 'host' || role === 'solo'; }
+function myTurn() { return !!(V && V.phase === 'play' && V.me >= 0 && V.turn === V.me); }
+function dirAttr() { return V && V.lang === 'ar' ? ' dir="rtl"' : ''; }
+let recvAt = 0, beatIvL = 0, lastBeat = 0;
+
+function render() {
+  const screen = !role || (role === 'guest' && !V) ? 'home' : V && V.phase === 'lobby' ? 'lobby' : 'game';
+  if (screen !== 'game') { document.title = 'Word Bomb · Game Night'; wasMyTurn = false; clearInterval(beatIvL); beatIvL = 0; if (screen === 'home' && wakeLock) { try { wakeLock.release(); } catch (e) { /* skip */ } wakeLock = null; } }
+  $('home').hidden = screen !== 'home';
+  $('lobby').hidden = screen !== 'lobby';
+  $('app').hidden = screen !== 'game';
+  if (screen === 'home') renderHome();
+  else if (screen === 'lobby') renderLobby();
+  else renderGame();
+}
+
+function renderNet() {
+  const el = $('net');
+  el.textContent = role === 'host' || role === 'guest' ? `· Room ${roomCode} · ${netText}` : '';
+  el.className = 'net' + (netWarn ? ' warn' : '');
+  $('lNet').textContent = netText || ' ';
+}
+
+function renderHome() {
+  if (document.activeElement !== $('hName') && !$('hName').value) $('hName').value = myName;
+  $('onlineBox').hidden = !onlineOK;
+  $('onlineNote').hidden = onlineOK;
+  const savedHost = getItem(LS, 'wb-host');
+  $('hReopen').hidden = !(savedHost && savedHost.code && role !== 'guest');
+  if (savedHost && savedHost.code) $('hReopen').textContent = `Reopen your room ${savedHost.code}`;
+  const solo = getItem(LS, 'wb-solo');
+  $('hContinue').hidden = !(solo && solo.v === 1 && solo.phase !== 'lobby' && solo.phase !== 'over');
+  $('hCreate').disabled = $('hJoin').disabled = role === 'guest';
+  const m = $('homeMsg');
+  m.textContent = homeMsg; m.className = 'msg' + (homeErr ? ' err' : '');
+}
+
+function shareLink() { return location.origin + location.pathname + '#' + roomCode; }
+const SETS = ['lLangSel', 'lLivesSel', 'lFuseSel', 'lCheckSel'];
+function renderLobby() {
+  renderNet();
+  $('lCode').textContent = roomCode;
+  $('lLink').textContent = shareLink();
+  $('lCopy').textContent = navigator.share ? 'Share link' : 'Copy link';
+  const host = role === 'host';
+  const n = V.players.length;
+  $('lCount').textContent = `Players (${n} of ${MAX_PLAYERS})`;
+  $('lPlayers').innerHTML = V.players.map(p => {
+    const dot = p.bot ? 'cpu' : p.online ? '' : 'off';
+    const tag = p.id === V.hostId ? 'Host' : p.bot ? 'Computer' : p.online ? '' : 'Away';
+    const rm = host && p.id !== V.hostId ? `<button class="x" type="button" data-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button>` : '';
+    return `<li><span class="dot ${dot}" aria-hidden="true"></span><span class="nm">${esc(p.name)}${p.id === me ? ' (you)' : ''}</span><span class="note">${tag}</span>${rm}</li>`;
+  }).join('') + (V.waiting.length ? `<li><span class="nm note">Waiting: ${esc(V.waiting.join(', '))}</span></li>` : '');
+  $('lLangSel').value = V.opts.lang; $('lLivesSel').value = String(V.opts.lives); $('lFuseSel').value = V.opts.fuse; $('lCheckSel').value = V.opts.check;
+  SETS.forEach(id => { $(id).disabled = !host; });
+  $('lHost').hidden = !host;
+  $('lAddBot').disabled = n >= MAX_PLAYERS;
+  $('lStart').disabled = n < MIN_PLAYERS;
+  $('lNote').textContent = host
+    ? (n < MIN_PLAYERS ? 'You need at least 2 players. Share the code, or add a computer player.' : 'Ready when you are. More friends can still join with the code.')
+    : `Waiting for the host to start. ${V.opts.lang === 'ar' ? 'Arabic' : 'English'}, ${V.opts.lives} ${V.opts.lives === 1 ? 'life' : 'lives'} each.`;
+}
+
+let lastKey = '', lastCount = 0;
+function renderGame() {
+  if (!V) return;
+  renderNet();
+  recvAt = Date.now();
+  if (V.phase !== 'over' && $('sheet').dataset.kind === 'results') closeModal();
+  $('roundNo').textContent = `Round ${V.round}`;
+  renderPeople();
+  renderStage();
+  renderAct();
+  renderLog();
+  turnSignal(); keepAwake();
+  if (V.phase === 'play' && !beatIvL) { beatIvL = setInterval(heartbeat, 100); }
+  if (V.phase !== 'play') { clearInterval(beatIvL); beatIvL = 0; }
+  if (V.phase === 'boom' || V.phase === 'over') boomFx();
+  if (V.phase === 'over' && shownOver !== V.game) {
+    shownOver = V.game;
+    setTimeout(() => { if (V && V.phase === 'over' && $('modal').hidden) openResults(); }, 2600);
+  }
+}
+
+function hearts(n) { return n > 0 ? '♥'.repeat(n) : 'OUT'; }
+function renderPeople() {
+  $('people').innerHTML = V.players.map((p, i) => {
+    const hold = V.phase === 'play' && V.turn === i;
+    const t = hold ? '💣 has it' : p.lives <= 0 ? 'out' : p.bot ? 'CPU' : !p.online ? 'Away' : i === V.me ? 'You' : '';
+    return `<div class="who${hold ? ' holder' : ''}${p.lives <= 0 ? ' dead' : ''}${i === V.me ? ' me' : ''}"><span class="n">${esc(p.name)}</span><span class="s">${hearts(p.lives)}</span><span class="t">${t || '&nbsp;'}</span></div>`;
+  }).join('');
+}
+
+function heat() { return Math.min(1, ((V ? V.age : 0) + (Date.now() - recvAt)) / 30000); }
+function heartbeat() {
+  if (!V || V.phase !== 'play') return;
+  const h = heat();
+  const b = document.querySelector('.bomb');
+  if (b) b.style.setProperty('--spd', (0.9 - 0.75 * h).toFixed(2) + 's');
+  const gap = 900 - 650 * h;
+  if (Date.now() - lastBeat >= gap) { lastBeat = Date.now(); tickSound(h); }
+}
+
+function renderStage() {
+  const el = $('stage');
+  const key = V.game + '-' + V.round + '-' + V.phase;
+  if (V.phase === 'play') {
+    const holder = V.players[V.turn];
+    const fresh = key !== lastKey;
+    if (fresh) {
+      lastKey = key; lastCount = 0;
+      el.innerHTML = `<div class="cat-lbl">Name something in this category</div><div class="cat"${dirAttr()}>${esc(V.cat)}</div>
+        <div class="bomb" aria-hidden="true"><svg viewBox="0 0 120 120"><use href="#bombi"/></svg></div>
+        <div class="holder-name" id="holderName"></div><div class="typing" id="typing"${dirAttr()}></div><div class="chips-row" id="chips"${dirAttr()}></div>`;
+    }
+    $('holderName').innerHTML = V.turn === V.me ? '<b>You</b> have the bomb!' : `<b>${esc(holder ? holder.name : '')}</b> has the bomb`;
+    $('typing').textContent = V.typing || '';
+    $('typing').hidden = !V.typing;
+    if (V.count !== lastCount || fresh) {
+      const newest = V.words.length - 1;
+      $('chips').innerHTML = V.words.map((w, k) => `<span class="chip${k === newest && V.count > lastCount ? ' new' : ''}" title="${esc(V.players[w.pi] ? V.players[w.pi].name : '')}">${esc(w.w)}</span>`).join('');
+      lastCount = V.count;
+    }
+    heartbeat();
+    return;
+  }
+  if (key === lastKey) return;
+  lastKey = key;
+  const b = V.boom;
+  if (!b) { el.innerHTML = ''; return; }
+  const p = V.players[b.pi];
+  const who = b.pi === V.me ? 'You were' : `<b>${esc(p.name)}</b> was`;
+  el.innerHTML = `<div class="boom-big" aria-hidden="true">💥</div>
+    <div class="boom-text">${who} holding the bomb!</div>
+    <div class="answer-note">${b.out ? (b.pi === V.me ? 'You are out.' : esc(p.name) + ' is out.') : `${b.pi === V.me ? 'You have' : esc(p.name) + ' has'} ${p.lives} ${p.lives === 1 ? 'life' : 'lives'} left.`} ${b.words} answer${b.words === 1 ? '' : 's'} for <span${dirAttr()}>${esc(b.cat)}</span>.</div>
+    <div class="chips-row"${dirAttr()}>${V.words.map(w => `<span class="chip">${esc(w.w)}</span>`).join('')}</div>`;
+}
+
+const WHY = { short: 'Too short.', used: 'Already said this round!', list: "That's not on our list. Try another." };
+function renderAct() {
+  const host = isRoomHost();
+  let status = '', sub = '', more = '', form = false;
+  if (V.phase === 'play') {
+    const holder = V.players[V.turn];
+    if (V.me < 0) { status = 'Watching.'; sub = 'You join when the next game starts.'; }
+    else if (V.turn === V.me) { status = 'Quick! Type an answer and pass it on.'; sub = V.opts.check === 'list' ? 'It has to fit the category and not be said already.' : 'Anything that fits, as long as nobody said it yet.'; form = true; }
+    else if (myPlayer() && myPlayer().lives <= 0) { status = "You're out."; sub = 'Watch who blows up next.'; }
+    else { status = `${holder ? holder.name : ''} has the bomb.`; sub = 'Think of your answer now. You might be next!'; }
+  } else if (V.phase === 'boom') {
+    status = 'Boom!'; sub = 'Next round, new category…';
+    if (host) more = '<div class="actions"><button class="btn primary" type="button" id="aNext">Next round now</button></div>';
+  } else if (V.phase === 'over') {
+    const w = V.players.find(p => p.lives > 0);
+    status = w ? (w.id === me ? 'You survived! You win!' : `${w.name} wins!`) : 'Game over.';
+    sub = host ? '' : 'The host starts the next game.';
+    more = `<div class="actions"><button class="btn" type="button" id="aResults">Final results</button>${host ? '<button class="btn primary" type="button" id="aNew">New game</button>' : ''}</div>`;
+  }
+  $('act').classList.toggle('mine', form);
+  $('act').classList.toggle('hot', form && heat() > 0.6);
+  $('status').textContent = status;
+  $('sub').textContent = sub;
+  $('rej').textContent = form && V.rej ? `"${V.rej.text}": ${WHY[V.rej.why] || ''}` : '';
+  const wasHidden = $('wordForm').hidden;
+  $('wordForm').hidden = !form;
+  if (form) {
+    $('wordSend').disabled = false;
+    $('wordIn').dir = V.lang === 'ar' ? 'rtl' : 'auto';
+    $('wordIn').placeholder = V.lang === 'ar' ? 'اكتب إجابة' : 'Type an answer';
+    if (wasHidden) { $('wordIn').value = ''; setTimeout(() => $('wordIn').focus(), 0); }
+  }
+  $('actMore').innerHTML = more;
+}
+
+/* ---- sound: a tick that speeds up, and a bang ---- */
+let soundOn = getItem(LS, 'wb-sound') !== false, actx = null, lastBoomKey = '';
+function audio() { if (!soundOn) return null; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; } catch (e) { return null; } }
+function tickSound(h) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.frequency.value = 900 + 500 * h; o.type = 'square';
+  g.gain.setValueAtTime(0.05, a.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.05);
+  o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.06);
+}
+function boomFx() {
+  const k = V.game + '-' + V.round;
+  if (k === lastBoomKey || !V.boom) return;
+  lastBoomKey = k;
+  try { navigator.vibrate && navigator.vibrate(V.boom.pi === V.me ? [300, 80, 300] : 120); } catch (e) { /* skip */ }
+  const a = audio(); if (!a) return;
+  const len = a.sampleRate * 0.7, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0.6;
+  s.buffer = buf; s.connect(f); f.connect(g); g.connect(a.destination); s.start();
+}
+function renderSoundBtn() { $('btnSound').textContent = soundOn ? '🔊' : '🔈'; $('btnSound').setAttribute('aria-pressed', String(soundOn)); }
+
+let wasMyTurn = false, wakeLock = null;
+function turnSignal() {
+  const mine = myTurn();
+  document.title = mine ? '💣 Your turn · Word Bomb' : 'Word Bomb · Game Night';
+  if (mine && !wasMyTurn && role !== 'solo') { try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* not supported */ } }
+  wasMyTurn = mine;
+}
+function keepAwake() {
+  const want = !!(V && V.phase !== 'lobby') && document.visibilityState === 'visible';
+  if (want && !wakeLock && navigator.wakeLock) {
+    navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {});
+  } else if (!want && wakeLock) { try { wakeLock.release(); } catch (e) { /* skip */ } wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+function renderLog() {
+  const log = V.log || [];
+  $('logLast').textContent = log.length ? log[log.length - 1] : 'Game log';
+  $('logList').innerHTML = log.slice().reverse().map(t => `<li>${esc(t)}</li>`).join('');
+  $('logList').setAttribute('start', log.length);
+}
+
+/* ================= modals ================= */
+function openModal(html, kind) { $('sheet').innerHTML = html; $('sheet').dataset.kind = kind || ''; $('modal').hidden = false; const f = $('sheet').querySelector('button, input, select'); if (f && kind !== 'results') f.focus(); }
+function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; $('sheet').dataset.kind = ''; }
+
+function openRules() {
+  openModal(`<h2>How to <span>play</span></h2>
+  <p class="lede">A bomb with a hidden timer goes round the room. Don't be holding it when it goes off.</p>
+  <ul class="rules">
+    <li><b>Your turn.</b> When the bomb comes to you, type something in the category (a fruit, a country, a job…) and it passes to the next player.</li>
+    <li><b>No repeats.</b> Nothing that was already said this round. "Apples" and "apple" count as the same answer.</li>
+    <li><b>Our list.</b> By default answers must be on the game's list. The host can switch to "Anything goes" if you'd rather judge each other.</li>
+    <li><b>Boom.</b> The fuse is random and secret. The bomb ticks faster as time goes on. Whoever holds it when it explodes loses a life.</li>
+    <li><b>New round.</b> Every explosion starts a new category, with the person who blew up going first.</li>
+    <li><b>Winning.</b> Lose all your lives and you're out. The last one standing wins.</li>
+    <li><b>Online rooms.</b> One phone creates a room and shares the 4-letter code. 2 to 10 players, English or Arabic.</li>
+  </ul>
+  <div class="sheet-actions"><button class="btn primary" type="button" data-close>Got it</button></div>`);
+}
+function rankedOrder() {
+  const alive = V.players.map((p, i) => i).filter(i => V.players[i].lives > 0);
+  return alive.concat(V.out.slice().reverse()).concat(V.players.map((p, i) => i).filter(i => !alive.includes(i) && !V.out.includes(i)));
+}
+function openResults() {
+  if (!V || V.phase !== 'over') return;
+  const order = rankedOrder();
+  const w = order[0];
+  const host = isRoomHost();
+  const btns = host
+    ? `<button class="btn" type="button" data-close>Close</button>${role === 'host' ? '<button class="btn" type="button" id="mLobby">Back to lobby</button>' : ''}<button class="btn primary" type="button" id="mNew">New game</button>`
+    : `<button class="btn primary" type="button" data-close>Close</button>`;
+  openModal(`<h2>${w === V.me ? 'You <span>survived!</span>' : esc(V.players[w].name) + ' <span>wins</span>'}</h2>
+    <p class="lede">Last one standing wins. ${host ? '' : 'The host starts the next game.'}</p>
+    <ol class="order">${order.map((i, k) => { const p = V.players[i]; return `<li class="${i === V.me ? 'me-row' : ''}"><span class="pl">${k + 1}</span><span class="nm">${esc(p.name)}</span><span class="pts">${p.said}<small>answers · ${p.wins} win${p.wins === 1 ? '' : 's'}</small></span></li>`; }).join('')}</ol>
+    <div class="sheet-actions">${btns}</div>`, 'results');
+}
+function openScores() {
+  if (!V) return;
+  openModal(`<h2>The <span>table</span></h2>
+    <p class="lede">Lives left, answers given this game, and games won at this table.${V.waiting && V.waiting.length ? ' Waiting to join: ' + esc(V.waiting.join(', ')) + '.' : ''}</p>
+    <ol class="order">${V.players.map((p, i) => `<li class="${i === V.me ? 'me-row' : ''}"><span class="pl" style="font-size:13px;color:var(--pink)">${hearts(p.lives)}</span><span class="nm">${esc(p.name)}</span><span class="pts">${p.said}<small>answers · ${p.wins} win${p.wins === 1 ? '' : 's'}</small></span></li>`).join('')}</ol>
+    <div class="sheet-actions"><button class="btn primary" type="button" data-close>Close</button></div>`);
+}
+function openLeave() {
+  const msg = role === 'host' ? 'This closes the room for everyone in it.' : role === 'guest' ? 'You can rejoin with the same code and name.' : 'Your game is saved. You can continue it from the start screen.';
+  openModal(`<h2>${role === 'host' ? 'Close the <span>room</span>?' : role === 'guest' ? 'Leave the <span>room</span>?' : 'Quit to the <span>start screen</span>?'}</h2>
+    <p class="lede">${msg}</p>
+    <div class="sheet-actions"><button class="btn" type="button" data-close>Stay</button><button class="btn primary" type="button" id="mLeave">${role === 'host' ? 'Close room' : role === 'guest' ? 'Leave' : 'Quit to start screen'}</button></div>`);
+}
+
+/* ================= starting things ================= */
+function readName() {
+  const v = ($('hName').value || '').trim().slice(0, 14);
+  if (!v) { homeMsg = 'Type your name first.'; homeErr = true; renderHome(); $('hName').focus(); return false; }
+  myName = v; setItem(LS, 'wb-name', v);
+  return true;
+}
+function startSolo(bots) {
+  if (!readName()) return;
+  const o = fixOpts(Object.assign({}, getItem(LS, 'wb-opts') || {}, { lang: $('hLangHome').value }));
+  setItem(LS, 'wb-opts', o);
+  role = 'solo'; S = baseState('solo', o);
+  S.players.push(newPlayer(me, myName, false));
+  for (let i = 0; i < bots; i++) S.players.push(newPlayer('bot-' + rid(), BOT_NAMES[i], true));
+  shownOver = null; lastKey = '';
+  audio();
+  newGame();
+}
+function continueSolo() {
+  const s = getItem(LS, 'wb-solo');
+  if (!s || s.v !== 1) return;
+  role = 'solo'; S = s; S.hostId = me;
+  const hp = S.players.find(p => !p.bot); if (hp) { hp.id = me; hp.online = true; }
+  shownOver = S.phase === 'over' ? S.game : null; lastKey = '';
+  if (S.phase === 'play' || S.phase === 'boom') { normalizeHost(); newRound(S.turn >= 0 ? S.turn : 0); return; }
+  normalizeHost();
+  changed();
+}
+function createRoom() {
+  if (!readName()) return;
+  if (waitNet(createRoom)) return;
+  if (!netReady()) { homeMsg = "Couldn't load the connection tools. Check your internet and reload."; homeErr = true; renderHome(); return; }
+  role = 'host'; roomCode = (window.GN && GN.code()) || newCode(); hostSess = rid(); shownOver = null; lastKey = '';
+  S = baseState('room', getItem(LS, 'wb-opts'));
+  S.players.push(newPlayer(me, myName, false));
+  history.replaceState(null, '', '#' + roomCode);
+  openHostPeer(); startHostRelay();
+  changed();
+}
+function reopenRoom() {
+  const g = getItem(LS, 'wb-host');
+  if (!g || !g.S) return;
+  if (!readName()) return;
+  if (waitNet(reopenRoom)) return;
+  if (!netReady()) { homeMsg = "Couldn't load the connection tools. Check your internet and reload."; homeErr = true; renderHome(); return; }
+  role = 'host'; roomCode = g.code; hostSess = rid(); S = g.S;
+  const hp = S.players.find(p => p.id === S.hostId) || S.players.find(p => !p.bot);
+  if (hp) { hp.id = me; hp.name = myName; }
+  S.hostId = me;
+  shownOver = S.phase === 'over' ? S.game : null; lastKey = '';
+  history.replaceState(null, '', '#' + roomCode);
+  openHostPeer(); startHostRelay();
+  normalizeHost();
+  if (S.phase === 'play' || S.phase === 'boom') { newRound(S.turn >= 0 ? S.turn : 0); return; }
+  changed();
+}
+function joinFromForm() {
+  if (!readName()) return;
+  const code = ($('hCode').value || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (code.length !== 4) { homeMsg = 'Room codes are 4 letters.'; homeErr = true; renderHome(); return; }
+  if (waitNet(joinFromForm)) return;
+  if (!netReady()) { homeMsg = "Couldn't load the connection tools. Check your internet and reload."; homeErr = true; renderHome(); return; }
+  history.replaceState(null, '', '#' + code);
+  pickFor = ''; shownOver = null; lastKey = '';
+  joinRoom(code);
+}
+
+/* ================= events ================= */
+$('hSolo').addEventListener('click', () => startSolo(+$('hBots').value));
+$('hContinue').addEventListener('click', () => { if (readName()) continueSolo(); });
+$('hCreate').addEventListener('click', createRoom);
+$('hReopen').addEventListener('click', reopenRoom);
+$('joinForm').addEventListener('submit', e => { e.preventDefault(); joinFromForm(); });
+$('hRules').addEventListener('click', openRules);
+$('hName').addEventListener('input', () => { if (homeErr) { homeMsg = ''; homeErr = false; $('homeMsg').textContent = ''; } });
+$('hLangHome').value = fixOpts(getItem(LS, 'wb-opts')).lang;
+
+$('lAddBot').addEventListener('click', () => act('addBot'));
+$('lStart').addEventListener('click', () => { audio(); act('start'); });
+function sendSettings() { const o = fixOpts({ lang: $('lLangSel').value, lives: $('lLivesSel').value, fuse: $('lFuseSel').value, check: $('lCheckSel').value }); setItem(LS, 'wb-opts', o); act('settings', o); }
+SETS.forEach(id => $(id).addEventListener('change', sendSettings));
+$('lPlayers').addEventListener('click', e => { const b = e.target.closest('[data-remove]'); if (b) act('remove', { id: b.dataset.remove }); });
+$('lRules').addEventListener('click', openRules);
+$('lLeave').addEventListener('click', openLeave);
+$('lCopy').addEventListener('click', () => {
+  const link = shareLink(), msg = $('lCopyMsg');
+  const done = t => { msg.textContent = t; setTimeout(() => { msg.textContent = ''; }, 2500); };
+  if (navigator.share) {
+    navigator.share({ title: 'Word Bomb', text: `Join my Word Bomb room. Code: ${roomCode}`, url: link }).catch(() => {});
+    return;
+  }
+  const pickText = () => { const r = document.createRange(); r.selectNodeContents($('lLink')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done('Link selected. Copy it from here.'); };
+  try { navigator.clipboard.writeText(link).then(() => done('Link copied. Send it to your friends.'), pickText); } catch (e) { pickText(); }
+});
+
+let typeT = 0;
+$('wordIn').addEventListener('input', () => {
+  if (!myTurn() || role === 'solo') return;
+  clearTimeout(typeT); typeT = setTimeout(() => act('typing', { text: $('wordIn').value }), 120);
+});
+$('wordForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!myTurn()) return;
+  const t = cleanText($('wordIn').value);
+  if (!t) return;
+  audio();
+  act('word', { text: t });
+  $('wordIn').select();
+});
+document.addEventListener('pointerdown', () => { if (soundOn && !actx) audio(); }, { once: true });
+$('btnSound').addEventListener('click', () => { soundOn = !soundOn; setItem(LS, 'wb-sound', soundOn); renderSoundBtn(); if (soundOn) audio(); });
+renderSoundBtn();
+$('actMore').addEventListener('click', e => {
+  if (e.target.closest('#aNext')) act('next');
+  else if (e.target.closest('#aNew')) { closeModal(); act('next'); }
+  else if (e.target.closest('#aResults')) openResults();
+});
+$('btnRules').addEventListener('click', openRules);
+$('btnScores').addEventListener('click', openScores);
+$('btnLeave').addEventListener('click', openLeave);
+$('btnMenu').addEventListener('click', () => {
+  openModal(`<h2>Menu</h2>
+    <div class="menu-list">
+      <button class="btn" type="button" id="mmRules">Rules</button>
+      <button class="btn" type="button" id="mmScores">Lives and answers</button>
+      ${V && V.phase === 'over' ? '<button class="btn" type="button" id="mmResults">Final results</button>' : ''}
+      <button class="btn" type="button" id="mmLeave">${role === 'host' ? 'Close room' : role === 'guest' ? 'Leave room' : 'Quit to start screen'}</button>
+    </div>
+    <div class="sheet-actions"><button class="btn primary" type="button" data-close>Back to the game</button></div>`);
+});
+$('modal').addEventListener('click', e => {
+  if (e.target === $('modal') || e.target.closest('[data-close]')) closeModal();
+  else if (e.target.closest('#mmRules')) openRules();
+  else if (e.target.closest('#mmScores')) openScores();
+  else if (e.target.closest('#mmResults')) openResults();
+  else if (e.target.closest('#mmLeave')) openLeave();
+  else if (e.target.closest('#mNew')) { closeModal(); act('next'); }
+  else if (e.target.closest('#mLobby')) { closeModal(); act('lobby'); }
+  else if (e.target.closest('#mLeave')) {
+    closeModal();
+    if (role === 'solo') { token++; clearTimeout(timer); role = null; S = null; V = null; shownOver = null; homeMsg = ''; homeErr = false; render(); }
+    else leave();
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
+window.addEventListener('pagehide', () => { if (role === 'guest' && hostConn && hostConn.open) { try { hostConn.send({ t: 'away' }); } catch (e) { /* skip */ } } });
+window.addEventListener('beforeunload', e => { if (role === 'host' && conns.size && !window.GN_LEAVING) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ================= boot ================= */
+(function boot() {
+  const hashCode = (location.hash || '').replace('#', '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (hashCode.length === 4) $('hCode').value = hashCode;
+  const savedGuest = getItem(LS, 'wb-guest');
+  const savedHost = getItem(LS, 'wb-host');
+  render();
+  if (!onlineOK) return;
+  NET.then(() => {
+    if (role) return;
+    if (window.GN && GN.code()) { $('hName').value = GN.name(); if (GN.isHost()) createRoom(); else { $('hCode').value = GN.code(); joinFromForm(); } return; }
+    if (myName && savedHost && savedHost.code && hashCode === savedHost.code && netReady()) { reopenRoom(); return; }
+    if (myName && savedGuest && savedGuest.code && (!hashCode || hashCode === savedGuest.code) && netReady()) { joinRoom(savedGuest.code); return; }
+    if (hashCode.length === 4) { homeMsg = myName ? `Tap Join room to join room ${hashCode}.` : `Type your name, then tap Join room to join room ${hashCode}.`; renderHome(); }
+  });
+})();
+})();
+</script>
+
+</html>
