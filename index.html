@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800&family=Manrope:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800&family=Manrope:wght@500;600;700;800&display=swap"></noscript>
 <script>/* connection tools load in the background, so the page shows at once; room actions wait for NET */window.NET=Promise.all(['vendor/peerjs-1.5.4.min.js','vendor/mqtt-5.10.1.min.js'].map(function(s){return new Promise(function(r){var e=document.createElement('script');e.src=s;e.async=false;e.onload=e.onerror=function(){r()};document.head.appendChild(e)})})).then(function(){window.NET_DONE=1});</script>
 <script>/* Game Night mode: only on night links */if(/[?&]night=/.test(location.search))document.write('<script src="/night.js"><\/script>')</script>
+<script>/* end-of-game card (rating + next-game suggestions): shared file on the hub, online and local only */if(/github\.io$|^(localhost|127\.0\.0\.1)$/.test(location.hostname)){var s=document.createElement("script");s.src="/gn-end.js";document.head.appendChild(s)}</script>
 <style>
 /* Layout: the category big at the top, a ticking bomb in the middle, the answers so far underneath; your answer box lights up when the bomb is yours. */
 :root {
@@ -950,7 +951,7 @@ function myTurn() { return !!(V && V.phase === 'play' && V.me >= 0 && V.turn ===
 function dirAttr() { return V && V.lang === 'ar' ? ' dir="rtl"' : ''; }
 let recvAt = 0, beatIvL = 0, lastBeat = 0;
 
-function render() {
+function render() { if (window.GNE) GNE.seen(V); /* end-of-game card, see hub-online/gn-end.js */
   const screen = !role || (role === 'guest' && !V) ? 'home' : V && V.phase === 'lobby' ? 'lobby' : 'game';
   if (screen !== 'game') { document.title = 'Word Bomb · Game Night'; wasMyTurn = false; clearInterval(beatIvL); beatIvL = 0; if (screen === 'home' && wakeLock) { try { wakeLock.release(); } catch (e) { /* skip */ } wakeLock = null; } }
   $('home').hidden = screen !== 'home';
